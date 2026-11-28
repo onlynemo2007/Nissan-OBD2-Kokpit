@@ -1,7 +1,7 @@
 # Kokpit OBD — Pemindai OBD-II Bluetooth & Wi-Fi
 
 Aplikasi Android mandiri berbahasa Indonesia untuk membaca data sensor real-time, kode kesalahan kendaraan (DTC), status kesiapan ECU, perjalanan, serta diagnostik konektivitas ELM327 melalui Bluetooth Classic SPP dan Wi-Fi TCP. Dilengkapi database kamus DTC berbasis file JSON lokal untuk langsung menampilkan deskripsi masalah dan potensi solusi saat scanner menerima kode kesalahan, serta Mode Demo simulasi dan tampilan adaptif ponsel hingga head unit.
-![alt text](screenshot_1-1.png)![alt text](screenshot_2-1.png)![alt text](screenshot_3-1.png)![alt text](screenshot_4-1.png)c:\Users\ridho\Downloads\screenshot_5.png
+https://github.com/onlynemo2007/Nissan-OBD2-Kokpit/blob/main/screenshot_1.png
 ### User Review & Critical Decisions
 
 > [!IMPORTANT]
