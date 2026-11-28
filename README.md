@@ -1,11 +1,11 @@
 # Kokpit OBD — Pemindai OBD-II Bluetooth & Wi-Fi
 
 Aplikasi Android mandiri berbahasa Indonesia untuk membaca data sensor real-time, kode kesalahan kendaraan (DTC), status kesiapan ECU, perjalanan, serta diagnostik konektivitas ELM327 melalui Bluetooth Classic SPP dan Wi-Fi TCP. Dilengkapi database kamus DTC berbasis file JSON lokal untuk langsung menampilkan deskripsi masalah dan potensi solusi saat scanner menerima kode kesalahan, serta Mode Demo simulasi dan tampilan adaptif ponsel hingga head unit.
-<img width="480" height="800" alt="screenshot_1" src="https://github.com/user-attachments/assets/84394081-3d61-468a-a09a-92a505cc5eca" />
-<img width="480" height="800" alt="screenshot_2" src="https://github.com/user-attachments/assets/ccd96952-3782-4405-ac26-911d0a3d28c6" />
-<img width="480" height="800" alt="screenshot_3" src="https://github.com/user-attachments/assets/fa2ae5e5-6b31-4a59-84af-4a6bc51a09fc" />
-<img width="480" height="800" alt="screenshot_4" src="https://github.com/user-attachments/assets/f1c667b9-9a55-47c2-ae73-dc41ee74e48b" />
-<img width="480" height="800" alt="screenshot_5" src="https://github.com/user-attachments/assets/bea2966f-053f-456c-b572-09cc6f597384" />
+<br><img width="240" height="480" alt="screenshot_1" src="https://github.com/user-attachments/assets/84394081-3d61-468a-a09a-92a505cc5eca" /></br>
+<br><img width="240" height="480" alt="screenshot_2" src="https://github.com/user-attachments/assets/ccd96952-3782-4405-ac26-911d0a3d28c6" /></br>
+<br><img width="240" height="480" alt="screenshot_3" src="https://github.com/user-attachments/assets/fa2ae5e5-6b31-4a59-84af-4a6bc51a09fc" /></br>
+<br><img width="240" height="480" alt="screenshot_4" src="https://github.com/user-attachments/assets/f1c667b9-9a55-47c2-ae73-dc41ee74e48b" /></br>
+<br><img width="240" height="480" alt="screenshot_5" src="https://github.com/user-attachments/assets/bea2966f-053f-456c-b572-09cc6f597384" /></br>
 
 ### User Review & Critical Decisions
 
