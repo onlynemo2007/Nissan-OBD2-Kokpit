@@ -149,8 +149,9 @@ class ObdScannerAndDtcTest {
     // Extended Nissan CONSULT-II Service 0x22 sensors
     assertEquals(33.0, NissanConsultKLineParser.parseMode22Iat("62 11 06 53", 0x11, 0x06) ?: -1.0, 0.1)
     assertEquals(15.0, NissanConsultKLineParser.parseMode22IgnitionTiming("62 11 04 5F", 0x11, 0x04) ?: -1.0, 0.1)
-    // Throttle 1-byte (0x33 = 51 => 20%) and 2-byte TPS voltage (0x00FA = 250 * 5mV = 1.25V => ~20.5%)
+    // Throttle 1-byte (0x33 = 51 => 20%) and 2-byte TPS voltage (0x0064 = 100 * 5mV = 0.50V => ~1.3%, 0x00FA = 250 * 5mV = 1.25V => ~20.5%)
     assertEquals(20.0, NissanConsultKLineParser.parseMode22Throttle("62 11 0B 33", 0x11, 0x0B) ?: -1.0, 0.5)
+    assertEquals(1.3, NissanConsultKLineParser.parseMode22Throttle("62 12 05 00 64", 0x12, 0x05) ?: -1.0, 0.5)
     assertEquals(20.5, NissanConsultKLineParser.parseMode22Throttle("62 12 05 00 FA", 0x12, 0x05) ?: -1.0, 0.5)
     // MAF 16-bit Hitachi 5mV/bit (0x00FA = 250 => 1.25V => 2.9 g/s)
     assertEquals(2.9, NissanConsultKLineParser.parseMode22Maf("62 12 02 00 FA", 0x12, 0x02) ?: -1.0, 0.2)

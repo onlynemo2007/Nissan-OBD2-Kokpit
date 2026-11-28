@@ -185,7 +185,7 @@ fun ConnectionStatusScreen(
           Text("Status: ${telemetry.connectionStatus.label}")
           Text("Adaptor (ATI): ${telemetry.adapterInfo}", style = MaterialTheme.typography.bodyMedium)
           Text("Protokol (ATDP): ${telemetry.protocolDesc}", style = MaterialTheme.typography.bodyMedium)
-          Text("PID Terdeteksi: ${telemetry.supportedPids.size} PID Mode 01", style = MaterialTheme.typography.bodyMedium)
+          Text("PID Aktif: ${telemetry.supportedPids.size} PID", style = MaterialTheme.typography.bodyMedium)
           telemetry.lastError?.let { err ->
             Text("Info/Error: $err", color = semantic.warning, style = MaterialTheme.typography.bodyMedium)
           }

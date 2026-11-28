@@ -207,8 +207,8 @@ object NissanConsultKLineParser {
     val data = parseMode22Bytes(raw, idHi, idLo) ?: return null
     return if (data.size >= 2) {
       val raw16 = (data[0] shl 8) or data[1]
-      if (raw16 <= 100) {
-        raw16.toDouble()
+      if (raw16 == 0) {
+        0.0
       } else {
         val volts = if (raw16 <= 1050) raw16 * 0.005 else raw16 / 1000.0
         if (volts in 0.1..5.2) {

@@ -1660,17 +1660,35 @@ class ElmSessionManager(
       }
     }
 
-    // Probe Nissan Consult-II 1-byte (0x1102..0x1118) and 2-byte (0x1201..0x120E) CIDs
+    // Probe Nissan Consult-II 1-byte (0x1102..0x1120), 2-byte (0x1201..0x1214), and extended (0x1401..0x1406) CIDs
     if (!probeCid(0x12, 0x01, "04 01")) {
       probeCid(0x12, 0x01, "04 02")
     }
-    for (lo in 0x02..0x18) {
+    for (lo in 0x02..0x20) {
       if (consecutiveTimeouts >= 4) break
       probeCid(0x11, lo)
     }
-    for (lo in 0x02..0x0E) {
+    for (lo in 0x02..0x14) {
       if (consecutiveTimeouts >= 4) break
       probeCid(0x12, lo)
+    }
+    if (consecutiveTimeouts < 4) {
+      var extTimeouts = 0
+      for (lo in 0x01..0x06) {
+        val cmd = String.format(Locale.US, "22 14 %02X 04 01", lo)
+        val resp = runRawLocked(transport, cmd, probeTimeout)
+        log.add("> $cmd\n$resp")
+        val bytes = NissanConsultKLineParser.parseMode22Bytes(resp, 0x14, lo)
+        if (bytes != null) {
+          extTimeouts = 0
+          rawPositive[0x1400 or lo] = cmd to bytes
+        } else if (resp.contains("7F", ignoreCase = true)) {
+          extTimeouts = 0
+        } else {
+          extTimeouts++
+          if (extTimeouts >= 2) break
+        }
+      }
     }
 
     val regs = mutableListOf<Mode22Register>()
@@ -1722,8 +1740,8 @@ class ElmSessionManager(
     // MAF: 12 02 (MAS A/F SE-B1)
     addReg(0x12, 0x02, "MAF", ObdPid.MAF, isPrimary = true)
 
-    // Throttle: 12 05 (TPS1 2-byte) -> 11 0B -> 11 0D -> 11 0E
-    val tpsCand = listOf(0x1205, 0x110B, 0x110D, 0x110E).firstOrNull { rawPositive.containsKey(it) }
+    // Throttle: 12 05 (TPS1 2-byte) -> 11 0B -> 11 0D -> 11 0E -> 12 06
+    val tpsCand = listOf(0x1205, 0x110B, 0x110D, 0x110E, 0x1206).firstOrNull { rawPositive.containsKey(it) }
     if (tpsCand != null) {
       addReg(tpsCand ushr 8, tpsCand and 0xFF, "THROTTLE", ObdPid.THROTTLE, isPrimary = true)
     }
