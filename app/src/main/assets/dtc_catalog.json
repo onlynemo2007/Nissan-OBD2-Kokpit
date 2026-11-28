@@ -1,0 +1,1168 @@
+{
+  "version": "1.0.0",
+  "language": "id",
+  "entries": [
+    {
+      "code": "P0100",
+      "system": "Aliran Udara (MAF)",
+      "severity": "SEDANG",
+      "title": "Malfungsi Sirkuit Sensor Mass Air Flow (MAF)",
+      "description": "ECU mendeteksi sinyal tidak normal atau terputus dari sensor MAF yang mengukur volume udara masuk ke mesin.",
+      "causes": [
+        "Konektor atau kabel sensor MAF longgar, korosi, atau putus",
+        "Elemen kawat panas sensor MAF kotor oleh debu atau oli",
+        "Kebocoran selang intake setelah sensor MAF",
+        "Sensor MAF mengalami kerusakan internal"
+      ],
+      "solutions": [
+        "Periksa soket dan kabel sensor MAF dari kotoran atau pin yang longgar",
+        "Bersihkan sensor MAF menggunakan cairan khusus MAF cleaner (jangan disentuh langsung)",
+        "Cek kebocoran pada selang udara antara boks filter dan throttle body",
+        "Ukur tegangan referensi 5V/12V dan ganti sensor MAF bila tetap gagal"
+      ]
+    },
+    {
+      "code": "P0101",
+      "system": "Aliran Udara (MAF)",
+      "severity": "SEDANG",
+      "title": "Kinerja atau Rentang Sensor MAF Tidak Sesuai",
+      "description": "Pembacaan aliran udara dari sensor MAF tidak sejalan dengan bukaan throttle, RPM, dan beban mesin.",
+      "causes": [
+        "Filter udara tersumbat parah atau bocor di jalur intake",
+        "Elemen sensor MAF kotor",
+        "Kebocoran vakum pada intake manifold atau selang PCV"
+      ],
+      "solutions": [
+        "Periksa dan ganti filter udara jika kotor atau basah",
+        "Bersihkan sensor MAF dengan MAF cleaner khusus",
+        "Periksa selang vakum dan klem intake dari retak atau lepas"
+      ]
+    },
+    {
+      "code": "P0105",
+      "system": "Tekanan Intake (MAP)",
+      "severity": "SEDANG",
+      "title": "Malfungsi Sirkuit Sensor MAP / Barometric",
+      "description": "Tegangan sinyal sensor tekanan absolut manifold (MAP) berada di luar batas wajar saat kontak ON atau mesin hidup.",
+      "causes": [
+        "Soket sensor MAP kotor atau kabel sinyal putus/korsleting",
+        "Selang vakum menuju sensor MAP retak atau tersumbat",
+        "Sensor MAP rusak"
+      ],
+      "solutions": [
+        "Periksa kondisi soket 3-pin dan kabel menuju sensor MAP",
+        "Pastikan lubang port/selang vakum MAP tidak tersumbat kotoran oli",
+        "Bandingkan nilai MAP saat kontak ON (~100 kPa) dan saat idle (~25-40 kPa)"
+      ]
+    },
+    {
+      "code": "P0106",
+      "system": "Tekanan Intake (MAP)",
+      "severity": "SEDANG",
+      "title": "Masalah Rentang / Kinerja Sensor MAP",
+      "description": "Perubahan tekanan intake yang terbaca sensor MAP tidak sesuai dengan kondisi RPM dan bukaan katup gas.",
+      "causes": [
+        "Kebocoran vakum pada gasket intake manifold atau selang booster rem",
+        "Katup EGR macet terbuka",
+        "Sensor MAP kotor atau melemah"
+      ],
+      "solutions": [
+        "Lakukan inspeksi kebocoran vakum di sekitar intake manifold",
+        "Periksa selang booster rem dan katup PCV",
+        "Bersihkan atau ganti sensor MAP bila pembacaan tidak responsif saat digas"
+      ]
+    },
+    {
+      "code": "P0110",
+      "system": "Suhu Udara Masuk (IAT)",
+      "severity": "RINGAN",
+      "title": "Malfungsi Sirkuit Sensor Intake Air Temperature (IAT)",
+      "description": "ECU menerima sinyal suhu udara masuk yang tidak masuk akal atau rangkaian sensor IAT terbuka.",
+      "causes": [
+        "Soket sensor IAT terlepas saat servis filter udara",
+        "Kabel sensor IAT putus atau korsleting ke massa",
+        "Thermistor IAT rusak"
+      ],
+      "solutions": [
+        "Pastikan soket sensor IAT di boks filter atau terintegrasi di MAF terpasang rapat",
+        "Periksa pembacaan suhu IAT saat mesin dingin (harus mendekati suhu lingkungan)",
+        "Ganti sensor IAT/MAF bila resistansi di luar spesifikasi"
+      ]
+    },
+    {
+      "code": "P0113",
+      "system": "Suhu Udara Masuk (IAT)",
+      "severity": "RINGAN",
+      "title": "Tegangan Sirkuit Sensor IAT Terlalu Tinggi",
+      "description": "Sinyal sensor suhu udara masuk menunjukkan tegangan tinggi (biasanya terbaca -40 °C), menandakan rangkaian terbuka.",
+      "causes": [
+        "Konektor sensor IAT tercabut atau pin korosi",
+        "Kabel sinyal atau ground sensor IAT putus",
+        "Sensor IAT rusak terbuka"
+      ],
+      "solutions": [
+        "Pasang kembali soket sensor IAT dan bersihkan pin konektor",
+        "Periksa kontinuitas kabel dari soket sensor ke ECU",
+        "Ganti sensor IAT bila nilai suhu tetap -40 °C setelah kabel dipastikan baik"
+      ]
+    },
+    {
+      "code": "P0115",
+      "system": "Pendingin Mesin (ECT)",
+      "severity": "TINGGI",
+      "title": "Malfungsi Sirkuit Sensor Suhu Coolant (ECT)",
+      "description": "ECU mendeteksi kesalahan rangkaian pada sensor suhu cairan pendingin mesin yang memengaruhi kipas radiator dan campuran BBM.",
+      "causes": [
+        "Soket sensor ECT berkarat, basah oleh rembesan coolant, atau longgar",
+        "Kabel sensor ECT terkelupas atau putus",
+        "Sensor ECT mengalami kerusakan internal"
+      ],
+      "solutions": [
+        "Periksa soket sensor ECT di dekat thermostat/kepala silinder",
+        "Pantau nilai suhu coolant di layar Sensor saat mesin dipanaskan",
+        "Ganti sensor ECT dan periksa kondisi air radiator jika perlu"
+      ]
+    },
+    {
+      "code": "P0117",
+      "system": "Pendingin Mesin (ECT)",
+      "severity": "TINGGI",
+      "title": "Tegangan Sirkuit Sensor ECT Terlalu Rendah",
+      "description": "Tegangan sensor suhu coolant sangat rendah sehingga ECU mengira mesin sangat panas meski baru dinyalakan.",
+      "causes": [
+        "Kabel sinyal sensor ECT korsleting ke massa (ground)",
+        "Sensor ECT rusak internal",
+        "Mesin benar-benar mengalami overheat parah"
+      ],
+      "solutions": [
+        "Segera cek apakah mesin benar-benar panas dan periksa level coolant",
+        "Cabut soket sensor ECT: jika suhu berubah drastis ke -40 °C, sensor kemungkinan rusak",
+        "Periksa isolasi kabel sensor ECT dari gesekan blok mesin"
+      ]
+    },
+    {
+      "code": "P0118",
+      "system": "Pendingin Mesin (ECT)",
+      "severity": "TINGGI",
+      "title": "Tegangan Sirkuit Sensor ECT Terlalu Tinggi",
+      "description": "Sinyal sensor coolant terbuka sehingga suhu terbaca ekstrem dingin (-40 °C); kipas radiator bisa berputar terus sebagai mode aman.",
+      "causes": [
+        "Konektor sensor ECT terlepas atau kabel putus",
+        "Korosi parah pada terminal soket ECT",
+        "Sensor ECT putus di bagian dalam"
+      ],
+      "solutions": [
+        "Periksa dan kencangkan soket sensor ECT",
+        "Cek kabel 2-pin menuju sensor ECT dari putus akibat panas atau tikus",
+        "Ganti sensor ECT bila kabel terhubung baik namun pembacaan tetap tidak valid"
+      ]
+    },
+    {
+      "code": "P0120",
+      "system": "Throttle (TPS)",
+      "severity": "TINGGI",
+      "title": "Malfungsi Sirkuit Sensor Posisi Throttle (TPS) A",
+      "description": "ECU mendeteksi sinyal tidak sinkron atau terputus dari sensor posisi katup gas (TPS).",
+      "causes": [
+        "Soket throttle body kotor atau pin longgar",
+        "Jalur karbon TPS aus atau throttle body elektronik macet",
+        "Kabel sinyal TPS putus atau korsleting"
+      ],
+      "solutions": [
+        "Periksa soket pada throttle body dan bersihkan dengan contact cleaner",
+        "Amati pembacaan PID Throttle (%) saat pedal gas ditekan perlahan dari 0% ke 100%",
+        "Bersihkan kerak karbon throttle body dan lakukan idle relearn jika diperlukan"
+      ]
+    },
+    {
+      "code": "P0122",
+      "system": "Throttle (TPS)",
+      "severity": "TINGGI",
+      "title": "Tegangan Sirkuit Sensor TPS A Terlalu Rendah",
+      "description": "Tegangan keluaran sensor TPS berada di bawah batas minimum standar (umumnya < 0,2V).",
+      "causes": [
+        "Kabel suplai 5V ke TPS putus atau kabel sinyal korsleting ke ground",
+        "Soket throttle body tidak terkunci sempurna",
+        "Sensor TPS rusak"
+      ],
+      "solutions": [
+        "Cek tegangan referensi 5V pada konektor throttle body saat kontak ON",
+        "Periksa kabel harness di area mesin yang sering bergetar",
+        "Ganti unit sensor TPS atau throttle body bila sinyal tetap di 0V"
+      ]
+    },
+    {
+      "code": "P0125",
+      "system": "Pendingin Mesin & Closed Loop",
+      "severity": "RINGAN",
+      "title": "Suhu Coolant Tidak Mencapai Kondisi Closed-Loop BBM",
+      "description": "Mesin terlalu lama mencapai suhu kerja normal sehingga sistem kontrol campuran bahan bakar belum masuk mode closed-loop.",
+      "causes": [
+        "Thermostat macet dalam posisi terbuka",
+        "Level air radiator kurang atau ada udara terperangkap",
+        "Sensor ECT membaca lebih rendah dari suhu sebenarnya"
+      ],
+      "solutions": [
+        "Pantau kenaikan suhu coolant dari dingin hingga 80–90 °C dalam 10 menit perjalanan",
+        "Periksa dan ganti thermostat jika suhu sulit naik saat mobil melaju",
+        "Periksa sirkulasi coolant dan pastikan sistem bebas gelembung udara"
+      ]
+    },
+    {
+      "code": "P0128",
+      "system": "Pendingin Mesin (ECT)",
+      "severity": "RINGAN",
+      "title": "Suhu Coolant di Bawah Suhu Kerja Thermostat",
+      "description": "Mesin membutuhkan waktu terlalu lama untuk mencapai suhu kerja optimal yang diprogram ECU.",
+      "causes": [
+        "Thermostat macet terbuka atau dilepas",
+        "Sensor ECT melemah dan membaca terlalu rendah",
+        "Kipas radiator terus menyala sejak mesin dingin"
+      ],
+      "solutions": [
+        "Periksa suhu coolant di dashboard saat berkendara konstan (normal ~82–95 °C)",
+        "Periksa fungsi thermostat dan ganti bila karet seal atau pegasnya rusak",
+        "Pastikan relay kipas radiator tidak lengket menyala terus"
+      ]
+    },
+    {
+      "code": "P0130",
+      "system": "Sensor Oksigen (O2)",
+      "severity": "SEDANG",
+      "title": "Malfungsi Sirkuit Sensor O2 Bank 1 Sensor 1",
+      "description": "Sensor oksigen hulu (sebelum catalytic converter) tidak menghasilkan sinyal tegangan yang valid.",
+      "causes": [
+        "Kabel sensor O2 meleleh terkena knalpot atau putus",
+        "Soket sensor O2 terkena air atau oli",
+        "Sensor O2 mengalami penuaan atau keracunan aditif"
+      ],
+      "solutions": [
+        "Periksa kabel dan soket sensor O2 hulu di exhaust manifold",
+        "Amati osilasi tegangan sensor O2 (normalnya naik-turun 0,1V–0,9V saat idle panas)",
+        "Ganti sensor O2 Bank 1 Sensor 1 bila tegangan membeku"
+      ]
+    },
+    {
+      "code": "P0131",
+      "system": "Sensor Oksigen (O2)",
+      "severity": "SEDANG",
+      "title": "Tegangan Sensor O2 Terlalu Rendah (Bank 1 Sensor 1)",
+      "description": "Sinyal sensor oksigen bertahan di tegangan rendah (< 0,1V) yang menandakan campuran terlalu kurus atau korsleting.",
+      "causes": [
+        "Kebocoran vakum besar atau kebocoran exhaust sebelum sensor O2",
+        "Tekanan pompa bensin lemah atau injektor tersumbat",
+        "Kabel sinyal O2 korsleting ke massa atau sensor rusak"
+      ],
+      "solutions": [
+        "Cek nilai STFT & LTFT; jika koreksi positif tinggi (+15% ke atas), cari kebocoran vakum",
+        "Periksa gasket knalpot sebelum sensor O2 hulu",
+        "Uji kabel dan ganti sensor O2 bila diperlukan"
+      ]
+    },
+    {
+      "code": "P0132",
+      "system": "Sensor Oksigen (O2)",
+      "severity": "SEDANG",
+      "title": "Tegangan Sensor O2 Terlalu Tinggi (Bank 1 Sensor 1)",
+      "description": "Tegangan sensor O2 bertahan tinggi (> 0,9V), menunjukkan campuran terlalu gemuk atau gangguan sirkuit.",
+      "causes": [
+        "Injektor bocor atau tekanan bahan bakar berlebih",
+        "Kabel sinyal sensor O2 korsleting ke sumber daya heater 12V",
+        "Sensor O2 terkontaminasi karbon berat"
+      ],
+      "solutions": [
+        "Periksa nilai STFT & LTFT apakah negatif ekstrem (-15% atau lebih)",
+        "Cek kondisi busi (apakah hitam berjelaga) dan kebocoran injektor",
+        "Periksa kabel sensor O2 terhadap korsleting ke jalur heater"
+      ]
+    },
+    {
+      "code": "P0133",
+      "system": "Sensor Oksigen (O2)",
+      "severity": "SEDANG",
+      "title": "Respons Sensor O2 Lambat (Bank 1 Sensor 1)",
+      "description": "Transisi tegangan kaya-kurus pada sensor oksigen hulu terlalu lambat dibanding standar ECU.",
+      "causes": [
+        "Sensor O2 sudah tua atau tertutup jelaga/silikon",
+        "Kebocoran kecil pada exhaust manifold",
+        "Kualitas bahan bakar kurang baik"
+      ],
+      "solutions": [
+        "Periksa grafik osilasi sensor O2 saat putaran mesin konstan 2000 RPM",
+        "Cek kebocoran sambungan knalpot di sekitar sensor",
+        "Ganti sensor O2 Bank 1 Sensor 1 dengan spesifikasi OEM yang sesuai"
+      ]
+    },
+    {
+      "code": "P0134",
+      "system": "Sensor Oksigen (O2)",
+      "severity": "SEDANG",
+      "title": "Tidak Ada Aktivitas Sirkuit Sensor O2 (Bank 1 Sensor 1)",
+      "description": "ECU tidak mendeteksi perubahan tegangan pada sensor oksigen hulu setelah mesin mencapai suhu kerja.",
+      "causes": [
+        "Konektor sensor O2 lepas atau berkarat",
+        "Elemen pemanas (heater) sensor O2 mati sehingga sensor gagal bekerja",
+        "Kabel sinyal terputus atau sensor O2 rusak"
+      ],
+      "solutions": [
+        "Periksa soket sensor O2 dan sekring pemanas sensor O2",
+        "Ukur resistansi elemen heater sensor O2 dengan multimeter",
+        "Ganti sensor O2 bila rangkaian kabel & sekring dinyatakan normal"
+      ]
+    },
+    {
+      "code": "P0135",
+      "system": "Sensor Oksigen (O2)",
+      "severity": "RINGAN",
+      "title": "Malfungsi Sirkuit Heater Sensor O2 (Bank 1 Sensor 1)",
+      "description": "Sirkuit pemanas internal sensor oksigen hulu mengalami gangguan arus atau putus.",
+      "causes": [
+        "Elemen pemanas di dalam sensor O2 terbakar/putus",
+        "Sekring O2 heater putus atau relay bermasalah",
+        "Kabel heater sensor O2 putus di dekat knalpot"
+      ],
+      "solutions": [
+        "Periksa sekring sensor O2 / EFI di kotak sekring mesin",
+        "Ukur resistansi dua kabel heater sensor O2 (biasanya 4–15 Ohm)",
+        "Ganti sensor O2 jika koil pemanas internal putus"
+      ]
+    },
+    {
+      "code": "P0136",
+      "system": "Sensor Oksigen (O2)",
+      "severity": "RINGAN",
+      "title": "Malfungsi Sirkuit Sensor O2 Bank 1 Sensor 2",
+      "description": "Sensor oksigen hilir (setelah catalytic converter) mengalami gangguan sinyal atau kabel.",
+      "causes": [
+        "Kabel sensor O2 belakang putus tersangkut benda di kolong mobil",
+        "Soket sensor O2 belakang lembap/kotor",
+        "Sensor O2 belakang rusak"
+      ],
+      "solutions": [
+        "Inspeksi visual kabel sensor O2 di kolong setelah catalytic converter",
+        "Bersihkan soket konektor dan pastikan rapat",
+        "Ganti sensor O2 Bank 1 Sensor 2 bila diperlukan"
+      ]
+    },
+    {
+      "code": "P0141",
+      "system": "Sensor Oksigen (O2)",
+      "severity": "RINGAN",
+      "title": "Malfungsi Sirkuit Heater Sensor O2 (Bank 1 Sensor 2)",
+      "description": "Pemanas pada sensor oksigen belakang (setelah katalis) tidak bekerja normal.",
+      "causes": [
+        "Elemen heater sensor O2 belakang putus karena usia",
+        "Kabel heater di kolong mobil terkelupas atau putus",
+        "Sekring heater O2 putus"
+      ],
+      "solutions": [
+        "Cek kondisi kabel sensor O2 belakang di bawah bodi kendaraan",
+        "Periksa sekring sistem EFI/O2 heater",
+        "Ganti sensor O2 belakang jika elemen pemanasnya putus"
+      ]
+    },
+    {
+      "code": "P0171",
+      "system": "Campuran Bahan Bakar",
+      "severity": "SEDANG",
+      "title": "Campuran Terlalu Kurus (System Too Lean Bank 1)",
+      "description": "ECU harus menambah semprotan bahan bakar secara signifikan (LTFT/STFT positif tinggi) karena udara berlebih atau suplai bensin kurang.",
+      "causes": [
+        "Kebocoran vakum pada selang PCV, intake manifold, atau selang booster rem",
+        "Sensor MAF kotor sehingga membaca udara lebih sedikit dari kenyataan",
+        "Tekanan pompa bensin lemah atau filter bensin tersumbat",
+        "Injektor kotor atau gasket intake bocor"
+      ],
+      "solutions": [
+        "Periksa semua selang karet vakum dan selang intake dari retak atau sobek",
+        "Bersihkan sensor MAF dan cek nilai LTFT/STFT pada layar Sensor",
+        "Uji tekanan bahan bakar dan bersihkan injektor jika perlu"
+      ]
+    },
+    {
+      "code": "P0172",
+      "system": "Campuran Bahan Bakar",
+      "severity": "SEDANG",
+      "title": "Campuran Terlalu Gemuk (System Too Rich Bank 1)",
+      "description": "ECU mendeteksi bahan bakar berlebih di gas buang dan harus memangkas suplai BBM (LTFT/STFT negatif ekstrem).",
+      "causes": [
+        "Filter udara sangat kotor atau tersumbat",
+        "Injektor menetes/bocor atau regulator tekanan BBM rusak",
+        "Sensor MAF/MAP atau ECT membaca nilai keliru",
+        "Katup purge canister EVAP macet terbuka"
+      ],
+      "solutions": [
+        "Periksa dan ganti filter udara bila kotor",
+        "Cek nilai sensor coolant (ECT), MAF, dan STFT/LTFT di layar Sensor",
+        "Periksa kebocoran injektor dan katup EVAP purge solenoid"
+      ]
+    },
+    {
+      "code": "P0174",
+      "system": "Campuran Bahan Bakar",
+      "severity": "SEDANG",
+      "title": "Campuran Terlalu Kurus (System Too Lean Bank 2)",
+      "description": "Pada mesin V6/V8 dengan dua bank silinder, Bank 2 mengalami kelebihan udara atau kekurangan suplai BBM.",
+      "causes": [
+        "Kebocoran vakum di intake Bank 2 atau selang bersama",
+        "Sensor MAF kotor",
+        "Tekanan pompa bahan bakar melemah"
+      ],
+      "solutions": [
+        "Periksa kebocoran vakum serta klem intake manifold",
+        "Bersihkan sensor MAF",
+        "Jika muncul bersama P0171, fokus pada komponen bersama seperti MAF, selang intake utama, atau pompa bensin"
+      ]
+    },
+    {
+      "code": "P0175",
+      "system": "Campuran Bahan Bakar",
+      "severity": "SEDANG",
+      "title": "Campuran Terlalu Gemuk (System Too Rich Bank 2)",
+      "description": "Bank 2 menerima bahan bakar terlalu banyak relatif terhadap udara masuk sehingga koreksi fuel trim menjadi negatif.",
+      "causes": [
+        "Injektor Bank 2 bocor atau tekanan BBM berlebih",
+        "Sensor MAF kotor atau sensor O2 Bank 2 bermasalah",
+        "Filter udara tersumbat"
+      ],
+      "solutions": [
+        "Periksa filter udara dan kebersihan sensor MAF",
+        "Cek busi dan injektor pada silinder Bank 2",
+        "Periksa fungsi regulator tekanan bahan bakar"
+      ]
+    },
+    {
+      "code": "P0190",
+      "system": "Sistem Bahan Bakar",
+      "severity": "TINGGI",
+      "title": "Malfungsi Sirkuit Sensor Tekanan Rel Bahan Bakar (FRP)",
+      "description": "Sinyal sensor tekanan bahan bakar pada rail injeksi berada di luar jangkauan normal.",
+      "causes": [
+        "Soket sensor tekanan rail bahan bakar longgar atau korosi",
+        "Pompa bensin lemah atau filter bensin mampet",
+        "Sensor FRP rusak"
+      ],
+      "solutions": [
+        "Periksa soket dan kabel sensor tekanan rail BBM",
+        "Pantau nilai PID tekanan bahan bakar saat idle dan berakselerasi",
+        "Uji tekanan pompa BBM dan ganti sensor FRP bila perlu"
+      ]
+    },
+    {
+      "code": "P0201",
+      "system": "Injektor Bahan Bakar",
+      "severity": "TINGGI",
+      "title": "Malfungsi Sirkuit Injektor Silinder 1",
+      "description": "ECU mendeteksi rangkaian terbuka atau korsleting pada sirkuit penggerak injektor silinder 1.",
+      "causes": [
+        "Soket injektor silinder 1 lepas atau penguncinya patah",
+        "Kabel injektor putus atau korsleting",
+        "Kumparan injektor silinder 1 putus/rusak"
+      ],
+      "solutions": [
+        "Periksa soket injektor silinder 1 dan pastikan terpasang kencang",
+        "Ukur resistansi injektor (umumnya 11–16 Ohm) dan bandingkan dengan silinder lain",
+        "Periksa kabel sinyal menuju ECU dan ganti injektor jika koil putus"
+      ]
+    },
+    {
+      "code": "P0202",
+      "system": "Injektor Bahan Bakar",
+      "severity": "TINGGI",
+      "title": "Malfungsi Sirkuit Injektor Silinder 2",
+      "description": "Rangkaian listrik injektor silinder 2 tidak merespons perintah pulsa dari ECU.",
+      "causes": [
+        "Konektor injektor silinder 2 longgar atau kotor",
+        "Kabel injektor putus atau korsleting",
+        "Kumparan injektor silinder 2 rusak"
+      ],
+      "solutions": [
+        "Periksa soket injektor silinder 2 dan bersihkan pin",
+        "Ukur tahanan koil injektor dan periksa suplai tegangan 12V saat kontak ON",
+        "Ganti injektor silinder 2 bila tahanan tidak sesuai spesifikasi"
+      ]
+    },
+    {
+      "code": "P0203",
+      "system": "Injektor Bahan Bakar",
+      "severity": "TINGGI",
+      "title": "Malfungsi Sirkuit Injektor Silinder 3",
+      "description": "Gangguan kelistrikan terdeteksi pada sirkuit injektor bahan bakar silinder 3.",
+      "causes": [
+        "Soket injektor silinder 3 kurang rapat",
+        "Kabel putus akibat panas atau gigitan hama",
+        "Injektor silinder 3 rusak internal"
+      ],
+      "solutions": [
+        "Pastikan konektor injektor silinder 3 terpasang kuat",
+        "Uji tahanan koil injektor serta kelangsungan kabel ke ECU",
+        "Ganti injektor bila kumparannya putus atau korslet"
+      ]
+    },
+    {
+      "code": "P0204",
+      "system": "Injektor Bahan Bakar",
+      "severity": "TINGGI",
+      "title": "Malfungsi Sirkuit Injektor Silinder 4",
+      "description": "ECU mendeteksi kesalahan rangkaian terbuka atau pendek pada injektor silinder 4.",
+      "causes": [
+        "Konektor injektor silinder 4 kendor",
+        "Kabel injektor terkelupas atau putus",
+        "Koil injektor silinder 4 mati"
+      ],
+      "solutions": [
+        "Periksa soket injektor silinder 4 dan suplai daya 12V",
+        "Ukur resistansi injektor dan periksa sinyal pulsa dengan test light LED",
+        "Ganti injektor silinder 4 jika rusak"
+      ]
+    },
+    {
+      "code": "P0300",
+      "system": "Sistem Pengapian & Pembakaran",
+      "severity": "TINGGI",
+      "title": "Misfire Acak / Beberapa Silinder Terdeteksi",
+      "description": "Terjadi kegagalan pembakaran (pincang/brebet) secara acak pada lebih dari satu silinder yang berpotensi merusak catalytic converter.",
+      "causes": [
+        "Busi aus, celah tidak tepat, atau koil pengapian melemah",
+        "Kebocoran vakum pada intake manifold",
+        "Tekanan bahan bakar rendah atau injektor tersumbat",
+        "Kompresi silinder rendah atau celah katup tidak tepat"
+      ],
+      "solutions": [
+        "Periksa kondisi semua busi, kabel busi, dan koil pengapian",
+        "Cek kemungkinan kebocoran vakum serta kebersihan filter/pompa bensin",
+        "Hindari memacu kendaraan keras bila lampu MIL berkedip agar katalis tidak rusak"
+      ]
+    },
+    {
+      "code": "P0301",
+      "system": "Sistem Pengapian & Pembakaran",
+      "severity": "TINGGI",
+      "title": "Misfire Terdeteksi pada Silinder 1",
+      "description": "ECU mendeteksi pembakaran tidak sempurna atau hilang secara konsisten pada silinder 1.",
+      "causes": [
+        "Busi atau koil pengapian silinder 1 melemah/mati",
+        "Injektor silinder 1 tersumbat atau bocor",
+        "Kompresi silinder 1 rendah atau kebocoran vakum lokal"
+      ],
+      "solutions": [
+        "Lepas dan periksa busi silinder 1 dari basah oli, retak keramik, atau keausan elektroda",
+        "Tukar posisi koil silinder 1 dengan silinder 2 untuk melihat apakah kode berpindah ke P0302",
+        "Periksa injektor serta ukur kompresi silinder 1 bila busi dan koil normal"
+      ]
+    },
+    {
+      "code": "P0302",
+      "system": "Sistem Pengapian & Pembakaran",
+      "severity": "TINGGI",
+      "title": "Misfire Terdeteksi pada Silinder 2",
+      "description": "Pembakaran pada silinder 2 tidak berjalan normal sehingga mesin bergetar dan tenaga berkurang.",
+      "causes": [
+        "Busi atau koil silinder 2 bermasalah",
+        "Injektor silinder 2 mampet",
+        "Masalah mekanis katup atau kompresi silinder 2"
+      ],
+      "solutions": [
+        "Periksa dan ganti busi silinder 2 bila aus",
+        "Uji silang koil silinder 2 ke silinder lain dan scan ulang",
+        "Cek kondisi kabel/soket injektor silinder 2"
+      ]
+    },
+    {
+      "code": "P0303",
+      "system": "Sistem Pengapian & Pembakaran",
+      "severity": "TINGGI",
+      "title": "Misfire Terdeteksi pada Silinder 3",
+      "description": "Silinder 3 mengalami kegagalan pengapian atau pembakaran berulang.",
+      "causes": [
+        "Koil pengapian atau busi silinder 3 rusak",
+        "Injektor silinder 3 kotor/macet",
+        "Rembesan oli ke lubang busi silinder 3"
+      ],
+      "solutions": [
+        "Periksa lubang busi silinder 3 apakah ada rembesan oli dari gasket cover klep",
+        "Tukar koil silinder 3 dengan silinder lain untuk verifikasi",
+        "Bersihkan atau uji injektor silinder 3"
+      ]
+    },
+    {
+      "code": "P0304",
+      "system": "Sistem Pengapian & Pembakaran",
+      "severity": "TINGGI",
+      "title": "Misfire Terdeteksi pada Silinder 4",
+      "description": "ECU mencatat kegagalan pembakaran pada silinder 4.",
+      "causes": [
+        "Busi aus atau koil pengapian silinder 4 lemah",
+        "Injektor silinder 4 bermasalah",
+        "Kebocoran vakum atau masalah kompresi silinder 4"
+      ],
+      "solutions": [
+        "Periksa kondisi busi dan karet boot koil silinder 4",
+        "Lakukan uji tukar koil dengan silinder tetangga",
+        "Periksa injektor serta tes kompresi bila pengapian dinyatakan normal"
+      ]
+    },
+    {
+      "code": "P0325",
+      "system": "Sensor Ketukan (Knock)",
+      "severity": "SEDANG",
+      "title": "Malfungsi Sirkuit Knock Sensor 1 (Bank 1)",
+      "description": "ECU tidak menerima sinyal valid dari sensor knock yang bertugas mendeteksi detonasi (ngelitik) mesin.",
+      "causes": [
+        "Soket atau kabel knock sensor putus akibat panas blok mesin",
+        "Knock sensor retak atau kendor bautnya",
+        "Oktan bahan bakar terlalu rendah disertai gangguan sensor"
+      ],
+      "solutions": [
+        "Periksa kabel dan soket knock sensor di sisi blok silinder",
+        "Pastikan torsi pengencangan baut knock sensor sesuai spesifikasi",
+        "Ganti knock sensor bila kabel normal tetapi kode muncul kembali"
+      ]
+    },
+    {
+      "code": "P0335",
+      "system": "Sensor Putaran Mesin (CKP)",
+      "severity": "TINGGI",
+      "title": "Malfungsi Sirkuit Sensor Crankshaft Position (CKP)",
+      "description": "Sinyal posisi poros engkol tidak terbaca ECU; mesin bisa sulit distarter, tersendat, atau mati mendadak.",
+      "causes": [
+        "Sensor CKP melemah saat panas",
+        "Soket kotor atau kabel sensor CKP putus/tergesek puli",
+        "Roda gigi reluktor CKP kotor atau celah sensor berubah"
+      ],
+      "solutions": [
+        "Periksa konektor dan kabel sensor CKP di bagian bawah blok mesin/flywheel",
+        "Pastikan RPM terbaca (bukan 0) saat mesin diputar starter",
+        "Ganti sensor CKP dengan suku cadang asli karena sensor KW sering gagal membaca"
+      ]
+    },
+    {
+      "code": "P0340",
+      "system": "Sensor Posisi Noken As (CMP)",
+      "severity": "TINGGI",
+      "title": "Malfungsi Sirkuit Sensor Camshaft Position (CMP)",
+      "description": "ECU kehilangan sinkronisasi atau sinyal dari sensor posisi camshaft (noken as).",
+      "causes": [
+        "Sensor CMP rusak (sering terjadi saat mesin panas)",
+        "Soket atau kabel sensor CMP longgar/putus",
+        "Rantai/sabuk timing melar atau loncat gigi"
+      ],
+      "solutions": [
+        "Periksa soket dan kabel sensor CMP di kepala silinder",
+        "Uji sensor CMP (pada beberapa mesin seperti HR15DE, CMP dan CKP yang melemah memicu starter panjang)",
+        "Periksa ketegangan timing chain/belt jika muncul bersama P0335"
+      ]
+    },
+    {
+      "code": "P0351",
+      "system": "Sistem Pengapian",
+      "severity": "TINGGI",
+      "title": "Malfungsi Sirkuit Primer/Sekunder Koil Pengapian A",
+      "description": "Gangguan kelistrikan pada sirkuit penggerak koil pengapian silinder 1 (atau pasangan koil A).",
+      "causes": [
+        "Koil pengapian A rusak internal",
+        "Soket koil A longgar atau kabel sinyal ke ECU putus",
+        "Driver pengapian di dalam ECU bermasalah"
+      ],
+      "solutions": [
+        "Periksa soket 3-pin/2-pin pada koil A dan sekring pengapian",
+        "Tukar koil A dengan koil lain dan cek apakah kode berubah (mis. ke P0352)",
+        "Ganti koil yang rusak dan pastikan busi tidak terlalu renggang"
+      ]
+    },
+    {
+      "code": "P0401",
+      "system": "Sistem Emisi (EGR)",
+      "severity": "RINGAN",
+      "title": "Aliran Resirkulasi Gas Buang (EGR) Tidak Mencukupi",
+      "description": "ECU mendeteksi aliran gas buang yang masuk kembali melalui katup EGR terlalu kecil.",
+      "causes": [
+        "Saluran EGR dan katup EGR tersumbat kerak karbon",
+        "Katup EGR macet tertutup atau motor/vakum penggeraknya rusak",
+        "Sensor tekanan diferensial/MAP tidak mendeteksi perubahan aliran"
+      ],
+      "solutions": [
+        "Bersihkan kerak karbon pada katup EGR dan pipa saluran ke intake",
+        "Uji gerakan katup EGR dan periksa soket motor stepper/vakumnya",
+        "Ganti katup EGR bila aktuatornya mati"
+      ]
+    },
+    {
+      "code": "P0420",
+      "system": "Emisi & Catalytic Converter",
+      "severity": "SEDANG",
+      "title": "Efisiensi Sistem Katalis di Bawah Ambang Batas (Bank 1)",
+      "description": "Sensor O2 belakang membaca fluktuasi yang terlalu mirip dengan sensor O2 depan, menandakan daya saring catalytic converter menurun.",
+      "causes": [
+        "Catalytic converter sudah jenuh, retak, atau meleleh",
+        "Kebocoran knalpot antara sensor O2 depan dan belakang",
+        "Sensor O2 depan atau belakang melemah",
+        "Riwayat misfire atau mesin boros oli yang merusak sarang tawon katalis"
+      ],
+      "solutions": [
+        "Periksa kebocoran sambungan knalpot di sekitar catalytic converter",
+        "Bandingkan grafik sensor O2 sensor 1 vs sensor 2 saat mesin panas idle",
+        "Selesaikan kode misfire/fuel trim terlebih dahulu sebelum mengganti catalytic converter"
+      ]
+    },
+    {
+      "code": "P0430",
+      "system": "Emisi & Catalytic Converter",
+      "severity": "SEDANG",
+      "title": "Efisiensi Sistem Katalis di Bawah Ambang Batas (Bank 2)",
+      "description": "Efisiensi penyimpanan oksigen catalytic converter pada Bank 2 tidak lagi memenuhi ambang emisi ECU.",
+      "causes": [
+        "Catalytic converter Bank 2 rusak atau berumur tua",
+        "Kebocoran exhaust pada sisi Bank 2",
+        "Sensor O2 Bank 2 Sensor 2 melemah"
+      ],
+      "solutions": [
+        "Periksa kebocoran pipa knalpot di Bank 2",
+        "Evaluasi kerja kedua sensor O2 Bank 2",
+        "Ganti catalytic converter Bank 2 jika kebocoran dan sensor sudah dipastikan normal"
+      ]
+    },
+    {
+      "code": "P0440",
+      "system": "Sistem Evaporatif (EVAP)",
+      "severity": "RINGAN",
+      "title": "Malfungsi Sistem Kontrol Emisi Evaporatif (EVAP)",
+      "description": "Terjadi kegagalan penahanan tekanan/vakum uap bensin pada sistem tangki dan charcoal canister.",
+      "causes": [
+        "Tutup tangki bensin kurang rapat atau karet seal tutup tangki getas",
+        "Selang uap bensin EVAP retak atau terlepas",
+        "Katup purge atau vent EVAP macet"
+      ],
+      "solutions": [
+        "Kencangkan tutup tangki bensin hingga berbunyi klik dan cek karet seal-nya",
+        "Periksa selang-selang menuju charcoal canister di ruang mesin dan dekat tangki",
+        "Uji kerja katup EVAP purge solenoid"
+      ]
+    },
+    {
+      "code": "P0442",
+      "system": "Sistem Evaporatif (EVAP)",
+      "severity": "RINGAN",
+      "title": "Kebocoran Kecil Sistem EVAP Terdeteksi",
+      "description": "ECU mendeteksi kebocoran uap bahan bakar berskala kecil pada jalur tangki atau canister.",
+      "causes": [
+        "Karet seal tutup tangki bensin mulai retak atau kotor",
+        "Kebocoran halus pada selang EVAP atau katup vent",
+        "Charcoal canister retak"
+      ],
+      "solutions": [
+        "Bersihkan bibir leher pengisian bensin dan periksa seal tutup tangki",
+        "Periksa selang karet di jalur canister EVAP dari keretakan halus",
+        "Lakukan uji asap (smoke test) bila kebocoran kecil sulit ditemukan"
+      ]
+    },
+    {
+      "code": "P0455",
+      "system": "Sistem Evaporatif (EVAP)",
+      "severity": "RINGAN",
+      "title": "Kebocoran Besar Sistem EVAP Terdeteksi",
+      "description": "Sistem EVAP gagal mempertahankan vakum karena adanya jalur terbuka yang cukup besar.",
+      "causes": [
+        "Tutup tangki bensin lupa dipasang atau tidak tertutup rapat",
+        "Selang EVAP terlepas dari canister atau katup purge",
+        "Katup vent EVAP macet terbuka penuh"
+      ],
+      "solutions": [
+        "Pastikan tutup tangki bensin terpasang rapat",
+        "Periksa sambungan selang EVAP di ruang mesin dan area tangki",
+        "Periksa solenoid purge dan vent EVAP"
+      ]
+    },
+    {
+      "code": "P0500",
+      "system": "Sensor Kecepatan (VSS)",
+      "severity": "SEDANG",
+      "title": "Malfungsi Sensor Kecepatan Kendaraan (VSS)",
+      "description": "ECU tidak menerima sinyal kecepatan mobil saat kendaraan bergerak; speedometer bisa mati dan perpindahan transmisi terasa kasar.",
+      "causes": [
+        "Sensor kecepatan di transmisi atau sensor wheel speed ABS bermasalah",
+        "Kabel sensor VSS terputus atau digigit tikus",
+        "Gigi penggerak VSS aus atau soket korosi"
+      ],
+      "solutions": [
+        "Periksa apakah kecepatan di dashboard Kokpit OBD terbaca saat mobil berjalan pelan",
+        "Cek soket sensor VSS pada rumah transmisi atau kode ABS terkait sensor roda",
+        "Perbaiki kabel atau ganti sensor kecepatan yang rusak"
+      ]
+    },
+    {
+      "code": "P0505",
+      "system": "Kontrol Putaran Idle (IAC)",
+      "severity": "SEDANG",
+      "title": "Malfungsi Sistem Kontrol Idle (IAC / Throttle)",
+      "description": "Putaran idle mesin terlalu tinggi, terlalu rendah, atau naik-turun di luar target ECU.",
+      "causes": [
+        "Throttle body atau katup IACV penuh kerak karbon",
+        "Kebocoran vakum setelah throttle body",
+        "Motor IACV rusak atau perlu prosedur idle air volume learning"
+      ],
+      "solutions": [
+        "Bersihkan rumah throttle body dan katup IACV dari kerak karbon",
+        "Periksa kebocoran selang vakum di intake manifold",
+        "Lakukan prosedur kalibrasi/idle relearn sesuai buku servis kendaraan"
+      ]
+    },
+    {
+      "code": "P0507",
+      "system": "Kontrol Putaran Idle (IAC)",
+      "severity": "RINGAN",
+      "title": "Putaran Idle Lebih Tinggi dari Target ECU",
+      "description": "RPM mesin saat idle bertahan jauh di atas spesifikasi normal setelah mesin panas.",
+      "causes": [
+        "Kebocoran udara masuk setelah throttle body",
+        "Kotoran mengganjal katup kupu-kupu throttle sehingga tidak menutup penuh",
+        "Perlu reset/relearn idle setelah pembersihan throttle atau lepas aki"
+      ],
+      "solutions": [
+        "Periksa apakah katup throttle menutup sempurna saat pedal dilepas",
+        "Cari kebocoran vakum pada selang PCV, intake, atau gasket throttle",
+        "Jalankan prosedur Idle Air Volume Learning (terutama pada mobil throttle elektronik)"
+      ]
+    },
+    {
+      "code": "P0562",
+      "system": "Kelistrikan & Pengisian",
+      "severity": "SEDANG",
+      "title": "Tegangan Sistem Kendaraan Terlalu Rendah",
+      "description": "ECU mendeteksi tegangan suplai kelistrikan turun di bawah ambang aman saat mesin bekerja.",
+      "causes": [
+        "Aki lemah, soak, atau sel aki rusak",
+        "Alternator tidak mengisi optimal atau V-belt kendor",
+        "Terminal aki kotor, kendor, atau kabel massa (ground) berkarat"
+      ],
+      "solutions": [
+        "Gunakan menu Uji Aki di Kokpit OBD untuk memantau voltase saat kontak ON dan mesin idle",
+        "Bersihkan dan kencangkan klem kepala aki serta kabel ground bodi-mesin",
+        "Periksa sistem pengisian alternator (normal 13,5V–14,7V saat mesin hidup)"
+      ]
+    },
+    {
+      "code": "P0606",
+      "system": "Modul Kontrol ECU",
+      "severity": "TINGGI",
+      "title": "Kesalahan Prosesor Internal ECM/PCM",
+      "description": "Modul ECU mendeteksi kegagalan uji mandiri prosesor internal atau gangguan suplai daya ECU.",
+      "causes": [
+        "Gangguan tegangan aki drop ekstrem atau lonjakan tegangan",
+        "Kabel ground ECU buruk atau soket ECU lembap/korosi",
+        "Kerusakan perangkat keras internal ECU"
+      ],
+      "solutions": [
+        "Periksa kondisi aki, alternator, dan semua titik ground ECU terlebih dahulu",
+        "Cek soket ECU dari korosi atau rembesan air",
+        "Bila kode tetap kembali setelah kelistrikan dipastikan sehat, periksakan ECU ke spesialis"
+      ]
+    },
+    {
+      "code": "P0700",
+      "system": "Transmisi Otomatis (TCM)",
+      "severity": "TINGGI",
+      "title": "Permintaan MIL dari Sistem Kontrol Transmisi (TCM)",
+      "description": "Modul transmisi otomatis (TCM) melaporkan adanya kode kesalahan transmisi dan meminta ECU menyalakan lampu check engine.",
+      "causes": [
+        "Terdapat kode kerusakan spesifik transmisi (solenoid, sensor kecepatan turbin, atau tekanan oli)",
+        "Level oli transmisi ATF/CVTF kurang atau sudah sangat kotor",
+        "Konektor harness transmisi terkena air atau longgar"
+      ],
+      "solutions": [
+        "Periksa level, warna, dan bau oli transmisi otomatis (ATF/CVTF)",
+        "Cek soket dan kabel pada bodi transmisi",
+        "Gunakan scanner yang dapat membaca modul TCM khusus untuk melihat kode lanjutan"
+      ]
+    },
+    {
+      "code": "P0715",
+      "system": "Transmisi Otomatis (TCM)",
+      "severity": "TINGGI",
+      "title": "Malfungsi Sirkuit Sensor Kecepatan Input/Turbin Transmisi",
+      "description": "TCM tidak menerima sinyal putaran poros input transmisi dengan benar, sering memicu hentakan saat pindah gigi.",
+      "causes": [
+        "Sensor kecepatan input transmisi rusak atau tertutup serbuk logam",
+        "Kabel sensor transmisi putus atau soket kotor",
+        "Gangguan mekanis kopling/pulley transmisi"
+      ],
+      "solutions": [
+        "Periksa konektor sensor input speed pada transmisi",
+        "Cek kebersihan oli transmisi dan filter internal",
+        "Ganti sensor input speed transmisi jika tahanan/sinyalnya mati"
+      ]
+    },
+    {
+      "code": "P0741",
+      "system": "Transmisi Otomatis (TCM)",
+      "severity": "TINGGI",
+      "title": "Kinerja Sirkuit Torque Converter Clutch (TCC) Macet Off",
+      "description": "Kopling pengunci torque converter gagal mengunci saat kecepatan jelajah, menyebabkan selip dan boros BBM.",
+      "causes": [
+        "Solenoid lock-up TCC kotor atau rusak",
+        "Oli transmisi sangat kotor atau tekanannya lemah",
+        "Keausan internal pada torque converter atau valve body"
+      ],
+      "solutions": [
+        "Periksa kondisi dan level oli ATF/CVTF; lakukan kuras/ganti oli bila sudah gelap",
+        "Periksa solenoid lock-up TCC dan kabel valve body",
+        "Konsultasikan ke bengkel spesialis transmisi bila gejala selip tetap berlanjut"
+      ]
+    },
+    {
+      "code": "P1111",
+      "system": "Kontrol Katup Variabel (VVT / IVT)",
+      "severity": "SEDANG",
+      "title": "Malfungsi Sirkuit Solenoid Intake Valve Timing (Khusus Pabrikan)",
+      "description": "Pada banyak kendaraan Nissan/Jepang, kode ini menunjukkan gangguan sirkuit solenoid kontrol waktu katup masuk (IVT/VVT).",
+      "causes": [
+        "Oli mesin kotor atau telat ganti sehingga menyumbat saringan solenoid VVT",
+        "Kumparan solenoid VVT putus atau macet",
+        "Konektor kabel solenoid VVT rapuh/kendor"
+      ],
+      "solutions": [
+        "Periksa level dan kebersihan oli mesin segera",
+        "Lepas dan bersihkan solenoid VVT beserta filter kecilnya",
+        "Ukur resistansi solenoid VVT dan cek soket kabelnya"
+      ]
+    },
+    {
+      "code": "P1121",
+      "system": "Throttle Elektronik (ETC)",
+      "severity": "TINGGI",
+      "title": "Gangguan Aktuator Throttle Elektronik (Khusus Pabrikan)",
+      "description": "Motor atau pegas pengembali pada throttle body elektronik tidak mencapai posisi yang diperintahkan ECU.",
+      "causes": [
+        "Kerak karbon menumpuk menghambat gerak katup throttle",
+        "Motor throttle body lemah atau sensor posisi throttle aus",
+        "Soket throttle body kendor atau relay ETC bermasalah"
+      ],
+      "solutions": [
+        "Periksa soket dan sekring relay throttle elektronik",
+        "Bersihkan katup throttle dengan hati-hati (hindari memaksa pegas saat kontak ON)",
+        "Lakukan kalibrasi throttle position & idle relearn setelah pembersihan"
+      ]
+    },
+    {
+      "code": "P1122",
+      "system": "Throttle Elektronik (ETC)",
+      "severity": "TINGGI",
+      "title": "Kegagalan Fungsi Kontrol Throttle Elektronik",
+      "description": "Sistem kontrol throttle elektronik masuk mode pengaman (limp mode) sehingga respon pedal gas dibatasi.",
+      "causes": [
+        "Relay daya throttle elektronik (ETC) rusak",
+        "Motor aktuator throttle body putus atau macet",
+        "Gangguan kabel antara pedal gas, ECU, dan throttle body"
+      ],
+      "solutions": [
+        "Periksa relay dan sekring sistem ETC/Throttle",
+        "Cek soket throttle body dan konektor sensor pedal gas (APP)",
+        "Uji gerak katup throttle dan ganti unit jika motor aktuator mati"
+      ]
+    },
+    {
+      "code": "P2101",
+      "system": "Throttle Elektronik (ETC)",
+      "severity": "TINGGI",
+      "title": "Rentang / Kinerja Motor Aktuator Kontrol Throttle",
+      "description": "Posisi aktual throttle body tidak sesuai dengan target motor aktuator throttle.",
+      "causes": [
+        "Penumpukan karbon di dinding throttle body",
+        "Motor penggerak throttle macet atau melemah",
+        "Tegangan aki drop saat starter memicu kesalahan kalibrasi"
+      ],
+      "solutions": [
+        "Periksa kesehatan aki dan kebersihan terminal",
+        "Bersihkan kerak karbon pada throttle body dan lakukan relearn",
+        "Periksa kabel soket throttle body dari pin kendur"
+      ]
+    },
+    {
+      "code": "P2135",
+      "system": "Throttle (TPS)",
+      "severity": "TINGGI",
+      "title": "Korelasi Tegangan Sensor TPS A dan B Tidak Sesuai",
+      "description": "Dua saluran sensor pada throttle body elektronik memberikan pembacaan yang saling bertentangan sehingga ECU membatasi tenaga.",
+      "causes": [
+        "Sensor posisi throttle ganda (TPS A/B) di throttle body aus",
+        "Soket throttle body kotor atau kemasukan air saat cuci mesin",
+        "Kabel harness throttle body bermasalah"
+      ],
+      "solutions": [
+        "Keringkan dan bersihkan konektor throttle body dengan contact cleaner",
+        "Pantau konsistensi bukaan throttle saat pedal ditekan perlahan",
+        "Ganti sensor TPS/throttle body bila penyimpangan terus berulang"
+      ]
+    },
+    {
+      "code": "P2138",
+      "system": "Sensor Pedal Gas (APP)",
+      "severity": "TINGGI",
+      "title": "Korelasi Tegangan Sensor Pedal Akselerator D/E Tidak Sesuai",
+      "description": "Dua sensor pada pedal gas elektronik tidak sinkron; mobil dapat kehilangan respon gas (limp mode).",
+      "causes": [
+        "Jalur sensor pada unit pedal gas elektronik aus atau kotor",
+        "Soket di atas pedal gas terganggu atau lembap",
+        "Gangguan kabel referensi 5V"
+      ],
+      "solutions": [
+        "Periksa soket kabel tepat di atas unit pedal gas",
+        "Bersihkan konektor dan cek apakah karpet/kelembapan mengganggu pedal",
+        "Ganti modul sensor pedal gas bila sinyal dua kanal tetap tidak selaras"
+      ]
+    },
+    {
+      "code": "C0035",
+      "system": "Sasis & Rem ABS",
+      "severity": "SEDANG",
+      "title": "Malfungsi Sirkuit Sensor Kecepatan Roda Depan Kiri",
+      "description": "Sinyal sensor ABS roda depan kiri hilang atau tidak konsisten sehingga sistem ABS/EBD dinonaktifkan sementara.",
+      "causes": [
+        "Ujung sensor ABS tertutup kotoran logam atau lumpur",
+        "Kabel sensor ABS di ruang roda putus karena belok atau gesekan",
+        "Bearing roda (hub) dengan cincin magnetik aus/terpasang terbalik"
+      ],
+      "solutions": [
+        "Inspeksi kabel sensor ABS di ruang roda depan kiri dari putus atau terjepit",
+        "Bersihkan ujung sensor ABS dan cincin tone wheel",
+        "Ganti sensor ABS roda depan kiri bila resistansi/sinyal tidak terbaca"
+      ]
+    },
+    {
+      "code": "B0100",
+      "system": "Bodi & Keselamatan (SRS)",
+      "severity": "TINGGI",
+      "title": "Gangguan Sirkuit Modul Airbag Pengemudi",
+      "description": "Terdeteksi resistansi tidak normal pada rangkaian airbag depan pengemudi (biasanya kabel spiral setir).",
+      "causes": [
+        "Kabel spiral (clock spring) di balik setir putus atau aus",
+        "Soket airbag di bawah setir longgar",
+        "Gangguan modul SRS"
+      ],
+      "solutions": [
+        "Demi keselamatan, lepas terminal negatif aki dan tunggu 10 menit sebelum menyentuh komponen SRS",
+        "Periksa kondisi kabel spiral setir (apakah tombol klakson/audio setir ikut mati)",
+        "Serahkan perbaikan sistem airbag kepada teknisi berkualifikasi"
+      ]
+    },
+    {
+      "code": "U0100",
+      "system": "Jaringan Komunikasi (CAN Bus)",
+      "severity": "TINGGI",
+      "title": "Kehilangan Komunikasi dengan Modul ECM/PCM",
+      "description": "Modul lain pada jaringan CAN bus tidak menerima pesan data dari komputer utama mesin (ECM/PCM).",
+      "causes": [
+        "Kabel jaringan CAN-H / CAN-L putus, korsleting, atau konektor longgar",
+        "Sekring daya utama ECM putus atau relay utama ECU tidak aktif",
+        "Tegangan aki sangat lemah sehingga modul gagal sinkronisasi"
+      ],
+      "solutions": [
+        "Periksa kondisi aki serta sekring dan relay utama ECM/EFI",
+        "Cek konektor ECU dan jalur kabel CAN dari korosi atau kerusakan fisik",
+        "Hati-hati bila muncul setelah pemasangan aksesori aftermarket pada jalur OBD/CAN"
+      ]
+    },
+    {
+      "code": "U0121",
+      "system": "Jaringan Komunikasi (CAN Bus)",
+      "severity": "SEDANG",
+      "title": "Kehilangan Komunikasi dengan Modul Kontrol ABS",
+      "description": "ECU mesin atau panel instrumen tidak dapat berkomunikasi dengan modul rem ABS melalui jaringan CAN.",
+      "causes": [
+        "Sekring modul ABS putus atau soket modul ABS korosi",
+        "Kabel CAN bus menuju modul ABS bermasalah",
+        "Tegangan aki terlalu rendah saat start"
+      ],
+      "solutions": [
+        "Periksa sekring ABS di kotak sekring ruang mesin",
+        "Cek kondisi soket besar pada pompa/modul ABS",
+        "Pastikan tegangan pengisian dan aki dalam kondisi sehat"
+      ]
+    },
+    {
+      "code": "U0155",
+      "system": "Jaringan Komunikasi (CAN Bus)",
+      "severity": "SEDANG",
+      "title": "Kehilangan Komunikasi dengan Panel Instrumen (Cluster)",
+      "description": "Komputer mesin tidak menerima balasan jaringan CAN dari panel speedometer/instrument cluster.",
+      "causes": [
+        "Soket di belakang speedometer kendor setelah bongkar dashboard",
+        "Sekring meter/cluster putus",
+        "Kabel CAN bus menuju panel instrumen terganggu"
+      ],
+      "solutions": [
+        "Periksa sekring panel instrumen/meter di kotak sekring kabin",
+        "Periksa konektor di belakang unit speedometer",
+        "Cek kondisi jalur CAN bus apabila masalah muncul setelah pemasangan head unit"
+      ]
+    },
+    {
+      "code": "P0011",
+      "system": "Kontrol Katup Variabel (IVT / VVT)",
+      "severity": "SEDANG",
+      "title": "Posisi Camshaft Intake Terlalu Maju (Bank 1)",
+      "description": "ECU mendeteksi waktu bukaan noken as masuk (IVT/CVTC) terlalu maju atau tidak sesuai target perintah solenoid.",
+      "causes": [
+        "Oli mesin kotor, terlalu kental, atau tekanan oli rendah",
+        "Solenoid kontrol oli IVT/VVT macet atau saringannya tersumbat",
+        "Rantai timing mulai melar atau sensor CMP melemah"
+      ],
+      "solutions": [
+        "Periksa level dan kondisi oli mesin; lakukan penggantian oli dengan viskositas sesuai spesifikasi",
+        "Lepas dan bersihkan katup solenoid IVT/CVTC beserta filter kecilnya",
+        "Periksa sensor CMP serta ketegangan timing chain bila masalah berulang"
+      ]
+    },
+    {
+      "code": "P0102",
+      "system": "Aliran Udara (MAF)",
+      "severity": "SEDANG",
+      "title": "Tegangan Sirkuit Sensor MAF Terlalu Rendah",
+      "description": "Sinyal tegangan dari sensor Mass Air Flow (MAF) berada di bawah ambang minimum normal.",
+      "causes": [
+        "Soket sensor MAF terlepas atau kabel daya/sinyal putus",
+        "Sekring sensor MAF putus",
+        "Elemen sensor MAF kotor parah atau rusak"
+      ],
+      "solutions": [
+        "Periksa soket sensor MAF setelah boks filter udara dan cek sekring EFI",
+        "Bersihkan sensor MAF menggunakan MAF cleaner khusus",
+        "Ukur tegangan suplai 12V/5V dan massa pada soket MAF"
+      ]
+    },
+    {
+      "code": "P0725",
+      "system": "Transmisi & Sinyal RPM (CAN)",
+      "severity": "SEDANG",
+      "title": "Malfungsi Sirkuit Input Kecepatan Mesin ke TCM",
+      "description": "Modul transmisi otomatis tidak menerima sinyal putaran mesin (RPM) yang valid dari ECM melalui jalur CAN Bus.",
+      "causes": [
+        "Gangguan sinyal sensor CKP/CMP pada mesin",
+        "Gangguan komunikasi CAN Bus antara ECM dan TCM",
+        "Soket transmisi atau ECU korosi/kendor"
+      ],
+      "solutions": [
+        "Periksa apakah ada kode CKP/CMP (P0335/P0340) atau kode jaringan CAN (U1000)",
+        "Cek tegangan aki dan kebersihan terminal massa mesin",
+        "Periksa konektor harness antara ECM dan modul transmisi"
+      ]
+    },
+    {
+      "code": "U1000",
+      "system": "Jaringan Komunikasi (CAN Bus)",
+      "severity": "TINGGI",
+      "title": "Kesalahan Komunikasi Jaringan CAN Bus (Khusus Nissan)",
+      "description": "Modul kontrol (ECM, TCM, ABS, BCM, atau Cluster) gagal mengirim atau menerima pesan antar-modul melalui jalur CAN Bus ISO 15765-4.",
+      "causes": [
+        "Kabel massa (ground) utama ECM/bodi berkarat atau kurang kencang",
+        "Kabel CAN-H / CAN-L (pin 6 & 14) putus, korosi, atau soket modul kendor",
+        "Tegangan aki lemah atau gangguan sekring/relay IPDM"
+      ],
+      "solutions": [
+        "Periksa dan bersihkan semua titik massa (ground) di ruang mesin dan bodi dekat aki",
+        "Cek soket IPDM, ECM, dan modul ABS dari rembesan air atau oksidasi",
+        "Pastikan tegangan aki saat kontak ON stabil dan ukur resistansi terminasi CAN (~60 Ohm saat aki dilepas)"
+      ]
+    }
+  ]
+}

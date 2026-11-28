@@ -1,0 +1,6 @@
+{
+  "name": "Kokpit OBD",
+  "description": "Aplikasi pemindai OBD-II Bluetooth Classic SPP dan Wi-Fi TCP dengan kamus terjemahan kode DTC JSON lokal, kokpit adaptif head unit, uji aki, blackbox 60 detik, perjalanan, dan laporan PDF.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
