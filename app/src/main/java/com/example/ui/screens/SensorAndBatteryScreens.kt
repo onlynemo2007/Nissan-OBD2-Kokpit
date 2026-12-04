@@ -319,6 +319,43 @@ fun SensorsScreen(
       }
     }
 
+    // Nissan CONSULT-II Service 22 Extra Sensors (if discovered)
+    if (telemetry.extraMetrics.isNotEmpty()) {
+      item {
+        Text(
+          text = "Sensor Tambahan Nissan Service 22 (${telemetry.extraMetrics.size})",
+          style = MaterialTheme.typography.titleMedium,
+        )
+      }
+      items(telemetry.extraMetrics.values.toList(), key = { "extra_${it.key}" }) { extra ->
+        Card(
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+          border = BorderStroke(1.dp, semantic.cardBorder),
+          modifier = Modifier.fillMaxWidth().testTag("extra_sensor_row_${extra.cidHex}"),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(extra.label, style = MaterialTheme.typography.titleMedium)
+              Text(
+                text = "CID ${extra.cidHex} • Raw: ${extra.rawHex}",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Text(
+              text = extra.formattedValue,
+              style = MaterialTheme.typography.titleLarge.copy(fontFamily = JetBrainsMonoFontFamily),
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
+        }
+      }
+    }
+
     // Live Sensor List with Favorites
     item {
       Text("Daftar PID ECU & Favorit", style = MaterialTheme.typography.titleMedium)
@@ -342,7 +379,7 @@ fun SensorsScreen(
           Column(modifier = Modifier.weight(1f)) {
             Text(pid.label, style = MaterialTheme.typography.titleMedium)
             Text(
-              text = "PID ${pid.pidHex} • ${if (isSupported) "Didukung ECU" else "Tidak dilaporkan di 0100"}",
+              text = "PID ${pid.pidHex} • ${if (isSupported) "Didukung ECU" else "Tidak merespons di ECU"}",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

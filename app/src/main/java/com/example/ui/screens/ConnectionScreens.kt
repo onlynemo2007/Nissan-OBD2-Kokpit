@@ -385,7 +385,7 @@ fun ConnectionStatusScreen(
             modifier = Modifier.fillMaxWidth(),
           ) {
             Text(
-              text = if (terminalLogs.isEmpty()) "Belum ada log perintah." else terminalLogs.takeLast(30).joinToString("\n\n"),
+              text = if (terminalLogs.isEmpty()) "Belum ada log perintah." else terminalLogs.takeLast(50).joinToString("\n\n"),
               style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
               modifier = Modifier.padding(10.dp),
             )

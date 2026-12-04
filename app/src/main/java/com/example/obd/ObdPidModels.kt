@@ -55,6 +55,14 @@ data class PidSample(
   val timestampMs: Long,
 )
 
+data class ConsultExtraSensor(
+  val key: String,
+  val cidHex: String,
+  val label: String,
+  val formattedValue: String,
+  val rawHex: String,
+)
+
 data class TelemetrySnapshot(
   val samples: Map<ObdPid, PidSample> = emptyMap(),
   val adapterVoltage: PidSample? = null,
@@ -66,6 +74,8 @@ data class TelemetrySnapshot(
   val protocolDesc: String = "—",
   val connectionStatus: ConnectionStatus = ConnectionStatus.DISCONNECTED,
   val lastError: String? = null,
+  val extraMetrics: Map<String, ConsultExtraSensor> = emptyMap(),
+  val service22Summary: String? = null,
 ) {
   companion object {
     const val STALE_MS = 30_000L

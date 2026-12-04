@@ -79,6 +79,7 @@ class ElmSessionManager(
         consultPollFlavor == ConsultPollFlavor.CONSULT_MODE22
   private var activeMode22Regs: List<Mode22Register> = emptyList()
   private var activeMode22DiscoveredSummary: String? = null
+  private val activeExtraMetrics: MutableMap<String, ConsultExtraSensor> = linkedMapOf()
   private var autoConsultFallbackAttempted: Boolean = false
   private var activeConsultStrategyLabel: String = "Nissan CONSULT-II (ATSP5 • 81 10 FC)"
 
@@ -158,6 +159,7 @@ class ElmSessionManager(
       autoConsultFallbackAttempted = false
       activeMode22Regs = emptyList()
       activeMode22DiscoveredSummary = null
+      activeExtraMetrics.clear()
       consultPollFlavor =
         if (config.protocol == ElmProtocol.NISSAN_CONSULT_II) ConsultPollFlavor.CONSULT_2101
         else ConsultPollFlavor.NONE
@@ -236,6 +238,7 @@ class ElmSessionManager(
       consultPollFlavor = ConsultPollFlavor.NONE
       activeMode22Regs = emptyList()
       activeMode22DiscoveredSummary = null
+      activeExtraMetrics.clear()
       autoConsultFallbackAttempted = false
       commandMutex.withLock {
         try {
@@ -345,6 +348,8 @@ class ElmSessionManager(
           protocolDesc = activeConsultStrategyLabel,
           adapterVoltage = resolvedVolt?.let { PidSample(it, now) } ?: prev.adapterVoltage,
           supportedPids = kwpSupported,
+          extraMetrics = activeExtraMetrics.toMap(),
+          service22Summary = activeMode22DiscoveredSummary,
           connectionStatus = status,
           lastError =
             when {
@@ -458,6 +463,8 @@ class ElmSessionManager(
               protocolDesc = "$activeConsultStrategyLabel [Auto]",
               adapterVoltage = resolvedVolt?.let { PidSample(it, now) } ?: prev.adapterVoltage,
               supportedPids = supported,
+              extraMetrics = activeExtraMetrics.toMap(),
+              service22Summary = activeMode22DiscoveredSummary,
               connectionStatus = ConnectionStatus.ECU_CONNECTED,
               lastError = null,
             )
@@ -649,6 +656,8 @@ class ElmSessionManager(
                       samples = pruneStale(updatedSamples, now),
                       adapterVoltage = effectiveVolt?.let { PidSample(it, sampleNow) } ?: prev.adapterVoltage,
                       supportedPids = if (m22Pids.isNotEmpty()) prev.supportedPids + m22Pids else prev.supportedPids,
+                      extraMetrics = if (consultPollFlavor == ConsultPollFlavor.CONSULT_MODE22) activeExtraMetrics.toMap() else prev.extraMetrics,
+                      service22Summary = activeMode22DiscoveredSummary ?: prev.service22Summary,
                       connectionStatus = if (parsed != null) ConnectionStatus.ECU_CONNECTED else prev.connectionStatus,
                       lastError =
                         when {
@@ -749,6 +758,8 @@ class ElmSessionManager(
                           samples = pruneStale(updatedSamples, now),
                           adapterVoltage = fallbackVolt?.let { PidSample(it, sampleNow) } ?: prev.adapterVoltage,
                           supportedPids = if (m22Pids.isNotEmpty()) prev.supportedPids + m22Pids else prev.supportedPids,
+                          extraMetrics = activeExtraMetrics.toMap(),
+                          service22Summary = activeMode22DiscoveredSummary,
                           protocolDesc = "$activeConsultStrategyLabel [Auto]",
                           connectionStatus = ConnectionStatus.ECU_CONNECTED,
                           lastError = null,
@@ -941,9 +952,17 @@ class ElmSessionManager(
             isConsultSessionActive = true
             currentConsultModule = NissanConsultModule.ECM
           }
-          val (svcCmd, rawDtc, parsedDtc) = readKwpDtcFallbackLocked(transport, NissanConsultModule.ECM)
+          val dtcAttemptLogs = mutableListOf<String>()
+          val (svcCmd, rawDtc, parsedDtc) = readKwpDtcFallbackLocked(transport, NissanConsultModule.ECM, dtcAttemptLogs)
           if (parsedDtc == null) {
-            val errMsg = DtcHexDecoder.cleanErrorOrNull(rawDtc) ?: "ECM tidak mengembalikan respons DTC ($rawDtc)"
+            val summary =
+              dtcAttemptLogs
+                .joinToString(" | ") { entry ->
+                  entry.replace("\n", " -> ").replace(" [ECM]", "").trim()
+                }
+            val errMsg =
+              if (summary.isNotBlank()) "ECM menolak perintah DTC ($summary)"
+              else DtcHexDecoder.cleanErrorOrNull(rawDtc) ?: "ECM tidak mengembalikan respons DTC ($rawDtc)"
             return Result.failure(IllegalStateException(errMsg))
           }
           val stored = parsedDtc.second.map { it.first }
@@ -1228,6 +1247,8 @@ class ElmSessionManager(
               samples = pruneStale(updated, sampleNow),
               adapterVoltage = parsed.batteryVoltageV?.let { PidSample(it, sampleNow) } ?: prev.adapterVoltage,
               supportedPids = if (m22Pids.isNotEmpty()) prev.supportedPids + m22Pids else prev.supportedPids,
+              extraMetrics = if (consultPollFlavor == ConsultPollFlavor.CONSULT_MODE22) activeExtraMetrics.toMap() else prev.extraMetrics,
+              service22Summary = activeMode22DiscoveredSummary ?: prev.service22Summary,
               connectionStatus = ConnectionStatus.ECU_CONNECTED,
               lastError = null,
             )
@@ -1604,99 +1625,114 @@ class ElmSessionManager(
     log: MutableList<String>,
     initial1101Bytes: List<Int>,
   ) {
-    val probeTimeout = timeoutMs.coerceIn(1200L, 1800L)
+    val probeTimeout = timeoutMs.coerceIn(1800L, 2600L)
     val rawPositive = linkedMapOf<Int, Pair<String, List<Int>>>()
     // 11 01 was already confirmed by the caller
     rawPositive[0x1101] = "22 11 01 04 01" to initial1101Bytes
 
-    var consecutiveTimeouts = 0
-    suspend fun probeCid(idHi: Int, idLo: Int, suffix: String = "04 01"): Boolean {
-      val cmd = String.format(Locale.US, "22 %02X %02X %s", idHi, idLo, suffix)
-      val resp = runRawLocked(transport, cmd, probeTimeout)
-      log.add("> $cmd\n$resp")
-      val bytes = NissanConsultKLineParser.parseMode22Bytes(resp, idHi, idLo)
-      if (bytes != null) {
-        consecutiveTimeouts = 0
-        rawPositive[(idHi shl 8) or idLo] = cmd to bytes
-        return true
-      }
-      val hasNegativeReply = resp.contains("7F", ignoreCase = true)
-      if (hasNegativeReply) {
-        consecutiveTimeouts = 0
-      } else {
-        consecutiveTimeouts++
-      }
-      return false
-    }
-
-    // Check if ECU exposes standard SAE PIDs wrapped under Mode 22 F4xx or 01xx
-    var wrappedPrefixHi: Int? = null
-    for (prefix in listOf(0xF4, 0x01)) {
-      if (probeCid(prefix, 0x04)) {
-        wrappedPrefixHi = prefix
-        break
-      }
-      if (consecutiveTimeouts >= 4) break
-    }
-    if (wrappedPrefixHi != null) {
-      val saePids =
-        listOf(
-          0x0C to ObdPid.RPM,
-          0x0D to ObdPid.SPEED,
-          0x05 to ObdPid.COOLANT,
-          0x11 to ObdPid.THROTTLE,
-          0x10 to ObdPid.MAF,
-          0x0F to ObdPid.IAT,
-          0x0B to ObdPid.MAP,
-          0x06 to ObdPid.STFT,
-          0x07 to ObdPid.LTFT,
-          0x14 to ObdPid.O2_B1S1,
-          0x0A to ObdPid.FUEL_PRESSURE,
-          0x42 to ObdPid.ECU_VOLTAGE,
-        )
-      for ((pidNum, _) in saePids) {
-        if (consecutiveTimeouts >= 4) break
-        probeCid(wrappedPrefixHi, pidNum)
-      }
-    }
-
-    // Probe Nissan Consult-II 1-byte (0x1102..0x1120), 2-byte (0x1201..0x1214), and extended (0x1401..0x1406) CIDs
-    if (!probeCid(0x12, 0x01, "04 01")) {
-      probeCid(0x12, 0x01, "04 02")
-    }
-    for (lo in 0x02..0x20) {
-      if (consecutiveTimeouts >= 4) break
-      probeCid(0x11, lo)
-    }
-    for (lo in 0x02..0x14) {
-      if (consecutiveTimeouts >= 4) break
-      probeCid(0x12, lo)
-    }
-    if (consecutiveTimeouts < 4) {
-      var extTimeouts = 0
-      for (lo in 0x01..0x06) {
-        val cmd = String.format(Locale.US, "22 14 %02X 04 01", lo)
+    // Temporarily speed up ELM327 K-Line NO DATA turnaround during CID discovery, then restore ATST 64
+    runRawLocked(transport, "ATST 20", probeTimeout)
+    try {
+      suspend fun probeCid(idHi: Int, idLo: Int, suffix: String = "04 01"): Int {
+        val cmd =
+          if (suffix.isBlank()) String.format(Locale.US, "22 %02X %02X", idHi, idLo)
+          else String.format(Locale.US, "22 %02X %02X %s", idHi, idLo, suffix)
         val resp = runRawLocked(transport, cmd, probeTimeout)
         log.add("> $cmd\n$resp")
-        val bytes = NissanConsultKLineParser.parseMode22Bytes(resp, 0x14, lo)
+        val bytes = NissanConsultKLineParser.parseMode22Bytes(resp, idHi, idLo)
         if (bytes != null) {
-          extTimeouts = 0
-          rawPositive[0x1400 or lo] = cmd to bytes
-        } else if (resp.contains("7F", ignoreCase = true)) {
-          extTimeouts = 0
-        } else {
-          extTimeouts++
-          if (extTimeouts >= 2) break
+          rawPositive[(idHi shl 8) or idLo] = cmd to bytes
+          return 1 // positive
+        }
+        return if (resp.contains("7F", ignoreCase = true)) 0 else -1 // 0 = fast NRC, -1 = timeout/NO DATA
+      }
+
+      // 1. Check if ECU exposes standard SAE PIDs wrapped under Mode 22 F4xx or 01xx
+      var wrappedPrefixHi: Int? = null
+      for (prefix in listOf(0xF4, 0x01)) {
+        if (probeCid(prefix, 0x04) > 0) {
+          wrappedPrefixHi = prefix
+          break
         }
       }
+      if (wrappedPrefixHi != null) {
+        val saePids =
+          listOf(
+            0x0C, 0x0D, 0x05, 0x11, 0x10, 0x0F, 0x0B, 0x06, 0x07, 0x14, 0x0A, 0x42,
+          )
+        var saeTimeouts = 0
+        for (pidNum in saePids) {
+          if (saeTimeouts >= 5) break
+          val res = probeCid(wrappedPrefixHi, pidNum)
+          saeTimeouts = if (res < 0) saeTimeouts + 1 else 0
+        }
+      }
+
+      // 2. Auto-detect suffix format for 11xx (after 11 01) and 12xx (`04 01` vs `04 02` vs `01 01` vs no suffix)
+      var suffix11 = "04 01"
+      if (probeCid(0x11, 0x02, "04 01") <= 0) {
+        for (alt in listOf("01 01", "")) {
+          if (probeCid(0x11, 0x02, alt) > 0) {
+            suffix11 = alt
+            break
+          }
+        }
+      }
+
+      var suffix12 = "04 01"
+      if (probeCid(0x12, 0x01, "04 01") <= 0) {
+        for (alt in listOf("04 02", "01 01", "")) {
+          if (probeCid(0x12, 0x01, alt) > 0) {
+            suffix12 = alt
+            break
+          }
+        }
+      }
+
+      // 3. Sweep 0x1103..0x113F (resetting timeout counter independently!)
+      var timeouts11 = 0
+      for (lo in 0x03..0x3F) {
+        if (timeouts11 >= 8) break
+        val res = probeCid(0x11, lo, suffix11)
+        timeouts11 = if (res < 0) timeouts11 + 1 else 0
+      }
+
+      // 4. Sweep 0x1202..0x1228 (independently reset counter)
+      var timeouts12 = 0
+      for (lo in 0x02..0x28) {
+        if (timeouts12 >= 8) break
+        val res = probeCid(0x12, lo, suffix12)
+        timeouts12 = if (res < 0) timeouts12 + 1 else 0
+      }
+
+      // 5. Sweep 0x1301..0x1310 (digital switches/status flags)
+      var timeouts13 = 0
+      for (lo in 0x01..0x10) {
+        if (timeouts13 >= 4) break
+        val res = probeCid(0x13, lo, suffix11)
+        timeouts13 = if (res < 0) timeouts13 + 1 else 0
+      }
+
+      // 6. Sweep 0x1401..0x1418 (extended Nissan sensors)
+      var timeouts14 = 0
+      for (lo in 0x01..0x18) {
+        if (timeouts14 >= 5) break
+        val res = probeCid(0x14, lo, suffix11)
+        timeouts14 = if (res < 0) timeouts14 + 1 else 0
+      }
+    } finally {
+      runRawLocked(transport, "ATST 64", probeTimeout)
     }
 
     val regs = mutableListOf<Mode22Register>()
     val assignedPids = mutableSetOf<ObdPid>()
+    val assignedKeys = mutableSetOf<Int>()
 
     fun addReg(idHi: Int, idLo: Int, kind: String, pid: ObdPid?, isPrimary: Boolean) {
-      val entry = rawPositive[(idHi shl 8) or idLo] ?: return
+      val key = (idHi shl 8) or idLo
+      val entry = rawPositive[key] ?: return
       if (pid != null && !assignedPids.add(pid)) return
+      assignedKeys.add(key)
       regs.add(Mode22Register(entry.first, idHi, idLo, kind, pid, isPrimary))
     }
 
@@ -1704,9 +1740,11 @@ class ElmSessionManager(
     addReg(0x11, 0x01, "ECT", ObdPid.COOLANT, isPrimary = true)
     addReg(0x12, 0x01, "RPM", ObdPid.RPM, isPrimary = true)
     addReg(0x11, 0x02, "SPEED", ObdPid.SPEED, isPrimary = true)
-    addReg(0x11, 0x03, "BATTERY", ObdPid.ECU_VOLTAGE, isPrimary = false)
+    addReg(0x11, 0x03, "BATTERY", ObdPid.ECU_VOLTAGE, isPrimary = true)
 
-    // Prefer wrapped SAE PIDs if ECU answered 22 F4 xx / 22 01 xx
+    // Wrapped SAE PIDs if ECU answered 22 F4 xx / 22 01 xx
+    val f4Key = rawPositive.keys.firstOrNull { (it ushr 8) == 0xF4 || (it ushr 8) == 0x01 }
+    val wrappedPrefixHi = f4Key?.let { it ushr 8 }
     if (wrappedPrefixHi != null) {
       val sKind = if (wrappedPrefixHi == 0xF4) "SAE_F4" else "SAE_01"
       addReg(wrappedPrefixHi, 0x0C, sKind, ObdPid.RPM, isPrimary = true)
@@ -1724,32 +1762,44 @@ class ElmSessionManager(
       addReg(wrappedPrefixHi, 0x42, sKind, ObdPid.ECU_VOLTAGE, isPrimary = false)
     }
 
-    // IAT: prefer 11 06 (INT/A TEMP SE) -> 11 07 -> 11 04
+    // Ignition Timing (11 04) & IACV-AAC Valve (11 05) — do NOT steal 11 04 for IAT
+    addReg(0x11, 0x04, "TIMING", null, isPrimary = false)
+    addReg(0x11, 0x05, "IACV", null, isPrimary = false)
+
+    // IAT: prefer 11 06 (INT/A TEMP SE) -> 11 07 -> 11 11 -> 11 12 -> 11 21
     val iatCand =
-      listOf(0x1106, 0x1107, 0x1104).firstOrNull { key ->
+      listOf(0x1106, 0x1107, 0x1111, 0x1112, 0x1121).firstOrNull { key ->
         val bytes = rawPositive[key]?.second
         bytes != null && (bytes[0] - 50) in -25..95
       }
     if (iatCand != null) {
       addReg(iatCand ushr 8, iatCand and 0xFF, "IAT", ObdPid.IAT, isPrimary = false)
     }
-    if (rawPositive.containsKey(0x1104) && iatCand != 0x1104) {
-      addReg(0x11, 0x04, "TIMING", null, isPrimary = false)
-    }
 
     // MAF: 12 02 (MAS A/F SE-B1)
     addReg(0x12, 0x02, "MAF", ObdPid.MAF, isPrimary = true)
 
-    // Throttle: 12 05 (TPS1 2-byte) -> 11 0B -> 11 0D -> 11 0E -> 12 06
-    val tpsCand = listOf(0x1205, 0x110B, 0x110D, 0x110E, 0x1206).firstOrNull { rawPositive.containsKey(it) }
+    // Base Fuel Schedule (12 03) & Injector Pulse Width (12 04)
+    val hasPrimaryLoadCid = rawPositive.containsKey(0x110C) || rawPositive.containsKey(0x111A)
+    if (hasPrimaryLoadCid) {
+      addReg(0x12, 0x03, "BASE_FUEL", null, isPrimary = false)
+      addReg(0x12, 0x04, "INJ_PULSE", null, isPrimary = false)
+    }
+
+    // Throttle: 12 05 (TPS1 2-byte) -> 11 0B -> 11 0E -> 11 0D -> 12 06
+    val tpsCand = listOf(0x1205, 0x110B, 0x110E, 0x110D, 0x1206).firstOrNull { rawPositive.containsKey(it) }
     if (tpsCand != null) {
       addReg(tpsCand ushr 8, tpsCand and 0xFF, "THROTTLE", ObdPid.THROTTLE, isPrimary = true)
     }
 
-    // Engine Load: 11 0C (CAL/LD VALUE) -> 12 03 (B/FUEL SCHDL) -> 12 04 (INJ PULSE)
-    val loadCand = listOf(0x110C, 0x1203, 0x1204).firstOrNull { rawPositive.containsKey(it) }
+    // Engine Load: 11 0C (CAL/LD VALUE) -> 11 1A -> 12 03 -> 12 04
+    val loadCand = listOf(0x110C, 0x111A, 0x1203, 0x1204).firstOrNull { rawPositive.containsKey(it) }
     if (loadCand != null) {
       addReg(loadCand ushr 8, loadCand and 0xFF, "LOAD", ObdPid.ENGINE_LOAD, isPrimary = true)
+    }
+    if (!hasPrimaryLoadCid) {
+      if (!assignedKeys.contains(0x1203)) addReg(0x12, 0x03, "BASE_FUEL", null, isPrimary = false)
+      if (!assignedKeys.contains(0x1204)) addReg(0x12, 0x04, "INJ_PULSE", null, isPrimary = false)
     }
 
     // O2 B1S1: 11 08 -> 12 07
@@ -1758,25 +1808,38 @@ class ElmSessionManager(
       addReg(o2Cand ushr 8, o2Cand and 0xFF, "O2", ObdPid.O2_B1S1, isPrimary = false)
     }
 
-    // STFT (A/F ALPHA-B1): 11 09 -> 12 08
-    val stftCand = listOf(0x1109, 0x1208).firstOrNull { rawPositive.containsKey(it) }
-    if (stftCand != null) {
-      addReg(stftCand ushr 8, stftCand and 0xFF, "STFT", ObdPid.STFT, isPrimary = false)
+    // STFT / LTFT / O2_B1S2
+    val has110A = rawPositive.containsKey(0x110A)
+    val has110B = rawPositive.containsKey(0x110B) && !assignedKeys.contains(0x110B)
+    if (has110A && has110B) {
+      addReg(0x11, 0x09, "O2_B1S2", null, isPrimary = false)
+      addReg(0x11, 0x0A, "STFT", ObdPid.STFT, isPrimary = false)
+      addReg(0x11, 0x0B, "LTFT", ObdPid.LTFT, isPrimary = false)
+    } else {
+      val stftCand = listOf(0x1109, 0x110A, 0x1208).firstOrNull { rawPositive.containsKey(it) && !assignedKeys.contains(it) }
+      if (stftCand != null) {
+        addReg(stftCand ushr 8, stftCand and 0xFF, "STFT", ObdPid.STFT, isPrimary = false)
+      }
+      val ltftCand = listOf(0x110A, 0x110B, 0x1209).firstOrNull { rawPositive.containsKey(it) && !assignedKeys.contains(it) }
+      if (ltftCand != null) {
+        addReg(ltftCand ushr 8, ltftCand and 0xFF, "LTFT", ObdPid.LTFT, isPrimary = false)
+      }
     }
 
-    // LTFT (A/F ALPHA-SL): 11 0A -> 12 09
-    val ltftCand = listOf(0x110A, 0x1209).firstOrNull { rawPositive.containsKey(it) }
-    if (ltftCand != null) {
-      addReg(ltftCand ushr 8, ltftCand and 0xFF, "LTFT", ObdPid.LTFT, isPrimary = false)
-    }
-
-    // MAP: 11 0F -> 11 10
-    val mapCand = listOf(0x110F, 0x1110).firstOrNull { rawPositive.containsKey(it) }
+    // MAP: 11 0F -> 11 10 -> 12 0B
+    val mapCand = listOf(0x110F, 0x1110, 0x120B).firstOrNull { rawPositive.containsKey(it) && !assignedKeys.contains(it) }
     if (mapCand != null) {
       addReg(mapCand ushr 8, mapCand and 0xFF, "MAP", ObdPid.MAP, isPrimary = false)
     }
 
-    val r1A80 = runRawLocked(transport, "1A 80", timeoutMs)
+    // Register ALL remaining positive 62 xx yy CIDs so ZERO responding ECU sensors are ever dropped
+    for ((key, _) in rawPositive) {
+      if (!assignedKeys.contains(key)) {
+        addReg(key ushr 8, key and 0xFF, "RAW_CID", null, isPrimary = false)
+      }
+    }
+
+    val r1A80 = runRawLocked(transport, "1A 80", probeTimeout)
     log.add("> 1A 80\n$r1A80")
 
     val cidSummary =
@@ -1823,13 +1886,18 @@ class ElmSessionManager(
     var ltft: Double? = updatedSamples[ObdPid.LTFT]?.value
     var o2: Double? = updatedSamples[ObdPid.O2_B1S1]?.value
     var mapKpa: Double? = updatedSamples[ObdPid.MAP]?.value
-    var timingDeg: Double? = null
+    var timingDeg: Double? = activeExtraMetrics["IGN_TIMING"]?.formattedValue?.substringBefore("°")?.toDoubleOrNull()
+    var iacvPct: Double? = activeExtraMetrics["IACV_AAC"]?.formattedValue?.substringBefore(" ")?.toDoubleOrNull()
+    var injPulseMs: Double? = activeExtraMetrics["INJ_PULSE"]?.formattedValue?.substringBefore(" ")?.toDoubleOrNull()
+    var baseFuelMs: Double? = activeExtraMetrics["BASE_FUEL"]?.formattedValue?.substringBefore(" ")?.toDoubleOrNull()
+    var o2B1S2V: Double? = activeExtraMetrics["O2_B1S2"]?.formattedValue?.substringBefore(" ")?.toDoubleOrNull()
     var anyParsedThisCycle = false
     val rawList = mutableListOf<String>()
 
     for (reg in regsToPoll) {
       val raw = transport.sendCommand(reg.cmd, timeoutMs)
       val now = System.currentTimeMillis()
+      val cidHex = String.format(Locale.US, "%02X%02X", reg.idHi, reg.idLo)
       when (reg.kind) {
         "ECT" -> {
           NissanConsultKLineParser.parseMode22Coolant(raw, reg.idHi, reg.idLo)?.let {
@@ -1874,6 +1942,44 @@ class ElmSessionManager(
         "TIMING" -> {
           NissanConsultKLineParser.parseMode22IgnitionTiming(raw, reg.idHi, reg.idLo)?.let {
             timingDeg = it
+            activeExtraMetrics["IGN_TIMING"] =
+              ConsultExtraSensor("IGN_TIMING", cidHex, "Timing Pengapian", String.format(Locale.US, "%.0f° BTDC", it), raw)
+            anyParsedThisCycle = true
+            rawList.add("${reg.cmd}->$raw")
+          }
+        }
+        "IACV" -> {
+          NissanConsultKLineParser.parseMode22Iacv(raw, reg.idHi, reg.idLo)?.let {
+            iacvPct = it
+            activeExtraMetrics["IACV_AAC"] =
+              ConsultExtraSensor("IACV_AAC", cidHex, "Katup Idle (IACV/AAC)", String.format(Locale.US, "%.1f %%", it), raw)
+            anyParsedThisCycle = true
+            rawList.add("${reg.cmd}->$raw")
+          }
+        }
+        "BASE_FUEL" -> {
+          NissanConsultKLineParser.parseMode22PulseMs(raw, reg.idHi, reg.idLo)?.let {
+            baseFuelMs = it
+            activeExtraMetrics["BASE_FUEL"] =
+              ConsultExtraSensor("BASE_FUEL", cidHex, "Base Fuel Schedule", String.format(Locale.US, "%.2f ms", it), raw)
+            anyParsedThisCycle = true
+            rawList.add("${reg.cmd}->$raw")
+          }
+        }
+        "INJ_PULSE" -> {
+          NissanConsultKLineParser.parseMode22PulseMs(raw, reg.idHi, reg.idLo)?.let {
+            injPulseMs = it
+            activeExtraMetrics["INJ_PULSE"] =
+              ConsultExtraSensor("INJ_PULSE", cidHex, "Injector Pulse B1", String.format(Locale.US, "%.2f ms", it), raw)
+            anyParsedThisCycle = true
+            rawList.add("${reg.cmd}->$raw")
+          }
+        }
+        "O2_B1S2" -> {
+          NissanConsultKLineParser.parseMode22O2(raw, reg.idHi, reg.idLo)?.let {
+            o2B1S2V = it
+            activeExtraMetrics["O2_B1S2"] =
+              ConsultExtraSensor("O2_B1S2", cidHex, "Sensor O2 B1S2", String.format(Locale.US, "%.2f V", it), raw)
             anyParsedThisCycle = true
             rawList.add("${reg.cmd}->$raw")
           }
@@ -1934,6 +2040,15 @@ class ElmSessionManager(
             rawList.add("${reg.cmd}->$raw")
           }
         }
+        "RAW_CID" -> {
+          NissanConsultKLineParser.parseMode22RawGeneric(raw, reg.idHi, reg.idLo)?.let { (hexStr, summary) ->
+            val key = "CID_$cidHex"
+            activeExtraMetrics[key] =
+              ConsultExtraSensor(key, cidHex, "Sensor CID $cidHex", summary, hexStr)
+            anyParsedThisCycle = true
+            rawList.add("${reg.cmd}->$raw")
+          }
+        }
         "SAE_F4", "SAE_01" -> {
           val targetPid = reg.obdPid
           if (targetPid != null) {
@@ -1964,6 +2079,10 @@ class ElmSessionManager(
     if (!anyParsedThisCycle) {
       return null
     }
+    val rawCidMap =
+      activeExtraMetrics.entries
+        .filter { it.key.startsWith("CID_") }
+        .associate { it.value.cidHex to it.value.formattedValue }
     return ConsultLiveData2101(
       rpm = rpm,
       coolantTempC = ect,
@@ -1979,6 +2098,11 @@ class ElmSessionManager(
       o2B1S1V = o2,
       mapKpa = mapKpa,
       ignitionTimingDeg = timingDeg,
+      iacvPct = iacvPct,
+      injPulseMs = injPulseMs,
+      baseFuelMs = baseFuelMs,
+      o2B1S2V = o2B1S2V,
+      rawCidValues = rawCidMap,
       discoveredCidSummary = activeMode22DiscoveredSummary,
     )
   }
@@ -2003,14 +2127,36 @@ class ElmSessionManager(
     module: NissanConsultModule,
     extraLog: MutableList<String>? = null,
   ): Triple<String, String, Pair<Int, List<Pair<String, String>>>?> {
-    val tMs = currentConfig.timeoutMs.coerceAtLeast(4000L)
+    val tMs = currentConfig.timeoutMs.coerceAtLeast(3500L)
     val cmds =
       if (module == NissanConsultModule.ECM) {
-        listOf("18 00 FF 00", "17 FF 00", "13", "03")
+        listOf(
+          "18 02 FF 00",
+          "18 00 FF 00",
+          "18 02 FF FF",
+          "18 00 FF FF",
+          "18 01 FF 00",
+          "18 02 00 00",
+          "18 00 00 00",
+          "18 02",
+          "18 00",
+          "13 FF 00",
+          "13 FF FF",
+          "13 00 00",
+          "13",
+          "17 02 FF 00",
+          "17 FF 00",
+          "17 FF FF",
+          "17 00 00",
+          "19 02 FF",
+          "19 02 08",
+          "19 0A",
+          "03",
+        )
       } else {
-        listOf("18 00 FF 00", "17 FF 00", "13")
+        listOf("18 02 FF 00", "18 00 FF 00", "18 02 FF FF", "18 00 00 00", "13 FF 00", "13", "17 FF 00", "17 FF FF")
       }
-    var lastCmd = "18 00 FF 00"
+    var lastCmd = cmds.first()
     var lastRaw = ""
     for (cmd in cmds) {
       val raw = runRawLocked(transport, cmd, tMs)
@@ -2020,6 +2166,27 @@ class ElmSessionManager(
       val parsed = NissanConsultKLineParser.parseKwpDtcAnyResponse(raw)
       if (parsed != null) {
         return Triple(cmd, raw, parsed)
+      }
+    }
+    // Functional headers for ECM: standard ISO 14230-4 OBD-II (C1 33 F1) and KWP F1 (81 10 F1), then restore module header
+    if (module == NissanConsultModule.ECM) {
+      val altHeaders = listOf("C1 33 F1" to listOf("03", "07"), "81 ${module.ecuAddress} F1" to listOf("18 02 FF 00", "13 FF 00", "03"))
+      try {
+        for ((hdr, hdrCmds) in altHeaders) {
+          runRawLocked(transport, "ATSH $hdr", tMs)
+          for (cmd in hdrCmds) {
+            val raw = runRawLocked(transport, cmd, tMs)
+            extraLog?.add("> $cmd [$hdr]\n$raw")
+            lastCmd = "$cmd [$hdr]"
+            lastRaw = raw
+            val parsed = NissanConsultKLineParser.parseKwpDtcAnyResponse(raw)
+            if (parsed != null) {
+              return Triple(lastCmd, raw, parsed)
+            }
+          }
+        }
+      } finally {
+        runRawLocked(transport, "ATSH ${module.headerHex}", tMs)
       }
     }
     return Triple(lastCmd, lastRaw, null)
@@ -2032,8 +2199,8 @@ class ElmSessionManager(
   ): Triple<String, String, Boolean> {
     val tMs = currentConfig.timeoutMs.coerceAtLeast(4000L)
     val cmds =
-      if (module == NissanConsultModule.ECM) listOf("14 FF 00", "14", "04")
-      else listOf("14 FF 00", "14")
+      if (module == NissanConsultModule.ECM) listOf("14 FF 00", "14 FF FF", "14 00 00", "14", "04")
+      else listOf("14 FF 00", "14 FF FF", "14")
     var lastCmd = "14 FF 00"
     var lastRaw = ""
     for (cmd in cmds) {
@@ -2097,6 +2264,6 @@ class ElmSessionManager(
   }
 
   private fun appendLog(entry: String) {
-    _terminalLogs.update { list -> (list + entry).takeLast(80) }
+    _terminalLogs.update { list -> (list + entry).takeLast(200) }
   }
 }

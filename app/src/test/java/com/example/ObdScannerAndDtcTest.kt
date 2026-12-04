@@ -167,10 +167,18 @@ class ObdScannerAndDtcTest {
     assertEquals(25.1, NissanConsultKLineParser.parseMode22WrappedObdPid(ObdPid.ENGINE_LOAD, "62 F4 04 40", 0xF4) ?: -1.0, 0.2)
     assertEquals(null, NissanConsultKLineParser.parseMode22Maf("7F 22 12", 0x12, 0x02))
 
-    // KWP2000 DTC responses across 0x58, 0x57, 0x53, and 0x43
+    // IACV, Fuel/Injector Pulse, and Raw Generic CID
+    assertEquals(20.0, NissanConsultKLineParser.parseMode22Iacv("62 11 05 28", 0x11, 0x05) ?: -1.0, 0.1)
+    assertEquals(2.45, NissanConsultKLineParser.parseMode22PulseMs("62 12 04 00 F5", 0x12, 0x04) ?: -1.0, 0.01)
+    assertEquals("00 F5" to "245 (0x00 F5)", NissanConsultKLineParser.parseMode22RawGeneric("62 12 04 00 F5", 0x12, 0x04))
+
+    // KWP2000 DTC responses across 0x58, 0x57, 0x53, 0x59, and 0x43
+    assertEquals(0x58 to emptyList<Pair<String, String>>(), NissanConsultKLineParser.parseKwpDtcAnyResponse("58 00"))
     assertEquals(0x58 to listOf("P0507" to "0x60"), NissanConsultKLineParser.parseKwpDtcAnyResponse("58 01 05 07 60"))
     assertEquals(0x57 to listOf("P0725" to "0x60"), NissanConsultKLineParser.parseKwpDtcAnyResponse("57 01 07 25 60"))
     assertEquals(0x53 to listOf("P0340" to "—"), NissanConsultKLineParser.parseKwpDtcAnyResponse("53 03 40 00 00"))
+    assertEquals(0x59 to emptyList<Pair<String, String>>(), NissanConsultKLineParser.parseKwpDtcAnyResponse("59 02 FF"))
+    assertEquals(0x59 to listOf("P0300" to "0x2F"), NissanConsultKLineParser.parseKwpDtcAnyResponse("59 02 FF 03 00 2F"))
     assertEquals(0x43 to listOf("P0171" to "—"), NissanConsultKLineParser.parseKwpDtcAnyResponse("43 01 71 00 00"))
   }
 }

@@ -30,6 +30,11 @@ data class ConsultLiveData2101(
   val o2B1S1V: Double? = null,
   val mapKpa: Double? = null,
   val ignitionTimingDeg: Double? = null,
+  val iacvPct: Double? = null,
+  val injPulseMs: Double? = null,
+  val baseFuelMs: Double? = null,
+  val o2B1S2V: Double? = null,
+  val rawCidValues: Map<String, String> = emptyMap(),
   val discoveredCidSummary: String? = null,
 )
 
@@ -339,6 +344,53 @@ object NissanConsultKLineParser {
   }
 
   /**
+   * Nissan Idle Air Control Valve (`IACV-AAC/V`) duty/steps (`A * 0.5 %`).
+   */
+  fun parseMode22Iacv(raw: String, idHi: Int = 0x11, idLo: Int = 0x05): Double? {
+    val data = parseMode22Bytes(raw, idHi, idLo) ?: return null
+    val pct =
+      if (data.size >= 2) {
+        (((data[0] shl 8) or data[1]) * 0.5).takeIf { it in 0.0..100.0 } ?: (data[0] * 0.5)
+      } else {
+        data[0] * 0.5
+      }
+    return if (pct in 0.0..127.5) pct else null
+  }
+
+  /**
+   * Nissan Fuel / Injector Pulse Width (`B/FUEL SCHDL` or `INJ PULSE-B1`) in ms (`raw16 * 0.01 ms`).
+   */
+  fun parseMode22PulseMs(raw: String, idHi: Int = 0x12, idLo: Int = 0x04): Double? {
+    val data = parseMode22Bytes(raw, idHi, idLo) ?: return null
+    val ms =
+      if (data.size >= 2) {
+        ((data[0] shl 8) or data[1]) * 0.01
+      } else {
+        data[0] * 0.1
+      }
+    return if (ms in 0.0..60.0) ms else null
+  }
+
+  /**
+   * Formats raw positive `62 <hi> <lo> <data...>` payload as (hexBytes, compactValueString)
+   * so undocumented Nissan CIDs can still be inspected live.
+   */
+  fun parseMode22RawGeneric(raw: String, idHi: Int, idLo: Int): Pair<String, String>? {
+    val data = parseMode22Bytes(raw, idHi, idLo) ?: return null
+    val hexStr = data.joinToString(" ") { String.format(Locale.US, "%02X", it) }
+    val summary =
+      when (data.size) {
+        1 -> "${data[0]} (0x${String.format(Locale.US, "%02X", data[0])})"
+        2 -> {
+          val u16 = (data[0] shl 8) or data[1]
+          "$u16 (0x$hexStr)"
+        }
+        else -> "0x$hexStr"
+      }
+    return hexStr to summary
+  }
+
+  /**
    * Decodes SAE PID wrapped inside Service 0x22 (`62 F4 <pid> <data...>` or `62 01 <pid> <data...>`).
    */
   fun parseMode22WrappedObdPid(pid: ObdPid, raw: String, prefixHi: Int): Double? {
@@ -370,9 +422,46 @@ object NissanConsultKLineParser {
       bytes.contains(0x58) -> 0x58 to parseKwpDtcByPositiveSid(raw, 0x58)
       bytes.contains(0x57) -> 0x57 to parseKwpDtcByPositiveSid(raw, 0x57)
       bytes.contains(0x53) -> 0x53 to parseDtc53Response(bytes)
+      bytes.contains(0x59) -> 0x59 to parseDtc59Response(bytes)
       bytes.contains(0x43) -> 0x43 to DtcHexDecoder.parseDtcs(raw, 0x43).map { it to "—" }
       else -> null
     }
+  }
+
+  private fun parseDtc59Response(bytes: List<Int>): List<Pair<String, String>> {
+    val idx = bytes.indexOf(0x59)
+    if (idx < 0 || idx + 2 >= bytes.size) return emptyList()
+    // 59 02 <statusAvailMask> [<hi> <mid> <lo> <status>] or [<hi> <lo> <status>]
+    val sub = bytes[idx + 1]
+    if (sub == 0x01) return emptyList()
+    val payload = bytes.drop(idx + 3)
+    if (payload.isEmpty()) return emptyList()
+    val results = mutableListOf<Pair<String, String>>()
+    if (payload.size % 4 == 0) {
+      var c = 0
+      while (c + 3 < payload.size) {
+        val hi = payload[c]
+        val mid = payload[c + 1]
+        val ftb = payload[c + 2]
+        val st = payload[c + 3]
+        c += 4
+        if (hi == 0 && mid == 0) continue
+        val code = DtcHexDecoder.decodeTwoByteDtc(hi, mid) ?: continue
+        results.add(code to String.format(Locale.US, "0x%02X (FTB:%02X)", st, ftb))
+      }
+    } else {
+      var c = 0
+      while (c + 2 < payload.size) {
+        val hi = payload[c]
+        val lo = payload[c + 1]
+        val st = payload[c + 2]
+        c += 3
+        if (hi == 0 && lo == 0) continue
+        val code = DtcHexDecoder.decodeTwoByteDtc(hi, lo) ?: continue
+        results.add(code to String.format(Locale.US, "0x%02X", st))
+      }
+    }
+    return results.distinctBy { it.first }
   }
 
   private fun parseKwpDtcByPositiveSid(raw: String, positiveSid: Int): List<Pair<String, String>> {

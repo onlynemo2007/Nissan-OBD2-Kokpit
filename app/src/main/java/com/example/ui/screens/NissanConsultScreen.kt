@@ -331,9 +331,13 @@ fun NissanConsultScreen(
                 live.stftPct?.let { "STFT" to String.format(Locale.US, "%+.1f %%", it) },
                 live.ltftPct?.let { "LTFT" to String.format(Locale.US, "%+.1f %%", it) },
                 live.o2B1S1V?.let { "O2 B1S1" to String.format(Locale.US, "%.2f V", it) },
+                live.o2B1S2V?.let { "O2 B1S2" to String.format(Locale.US, "%.2f V", it) },
                 live.mapKpa?.let { "MAP" to "${it.toInt()} kPa" },
                 live.ignitionTimingDeg?.let { "Pengapian" to String.format(Locale.US, "%.0f° BTDC", it) },
-              )
+                live.iacvPct?.let { "IACV/AAC" to String.format(Locale.US, "%.1f %%", it) },
+                live.baseFuelMs?.let { "Base Fuel" to String.format(Locale.US, "%.2f ms", it) },
+                live.injPulseMs?.let { "Injektor B1" to String.format(Locale.US, "%.2f ms", it) },
+              ) + live.rawCidValues.entries.map { (cid, v) -> "CID $cid" to v }
             if (extraMetrics.isNotEmpty()) {
               FlowRow(
                 modifier = Modifier.fillMaxWidth(),
