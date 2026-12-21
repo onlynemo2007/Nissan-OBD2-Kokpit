@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.local.AccentSchemePref
 import com.example.data.local.AppPreferences
+import com.example.data.local.DashboardGaugeId
 import com.example.data.local.DashboardWidgetId
 import com.example.data.local.FontFamilyPref
 import com.example.data.local.FontSizePref
@@ -227,6 +228,9 @@ fun UnitsAndWidgetsScreen(
   prefs: AppPreferences,
   onUpdateUnits: (Boolean?, Boolean?, Boolean?) -> Unit,
   onToggleWidget: (DashboardWidgetId) -> Unit,
+  onToggleDashboardGauge: (DashboardGaugeId) -> Unit = {},
+  onSetDashboardGaugeColumns: (Int) -> Unit = {},
+  onApplyVitalDashboardPreset: () -> Unit = {},
 ) {
   val semantic = LocalKokpitColors.current
   LazyColumn(
@@ -314,6 +318,43 @@ fun UnitsAndWidgetsScreen(
             ) {
               Text(w.label, style = MaterialTheme.typography.bodyLarge)
               Checkbox(checked = prefs.enabledWidgets.contains(w), onCheckedChange = { onToggleWidget(w) })
+            }
+          }
+        }
+      }
+    }
+
+    item {
+      Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, semantic.cardBorder),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text("Instrumen Gauge Dashboard (${prefs.dashboardGauges.size}/10)", style = MaterialTheme.typography.titleMedium)
+          FilledTonalButton(
+            onClick = onApplyVitalDashboardPreset,
+            modifier = Modifier.fillMaxWidth().testTag("units_apply_vital_preset_button"),
+          ) {
+            Text("Preset 10 Sensor Vital (4 Kategori)")
+          }
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(1 to "1 Kolom", 2 to "2 Kolom", 3 to "3 Kolom").forEach { (col, lbl) ->
+              FilterChip(
+                selected = prefs.dashboardGaugeColumns == col,
+                onClick = { onSetDashboardGaugeColumns(col) },
+                label = { Text(lbl) },
+              )
+            }
+          }
+          DashboardGaugeId.entries.forEach { g ->
+            Row(
+              modifier = Modifier.fillMaxWidth().clickable { onToggleDashboardGauge(g) }.padding(vertical = 3.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text(g.label, style = MaterialTheme.typography.bodyLarge)
+              Checkbox(checked = prefs.dashboardGauges.contains(g), onCheckedChange = { onToggleDashboardGauge(g) })
             }
           }
         }

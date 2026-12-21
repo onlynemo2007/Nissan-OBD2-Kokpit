@@ -36,6 +36,7 @@ data class ConsultLiveData2101(
   val o2B1S2V: Double? = null,
   val rawCidValues: Map<String, String> = emptyMap(),
   val discoveredCidSummary: String? = null,
+  val ecuPartNumber: String? = null,
 )
 
 data class ConsultDtcItem(
@@ -391,6 +392,80 @@ object NissanConsultKLineParser {
   }
 
   /**
+   * Decodes EconTool-style Nissan 5 mV/bit (16-bit <= 1050), 1 mV/bit (16-bit 1051..5200),
+   * or 20 mV/bit (8-bit) sensor voltages (TPS1, TPS2, MAF V, APP1, APP2).
+   */
+  fun parseMode22Voltage5mV(raw: String, idHi: Int, idLo: Int): Double? {
+    val data = parseMode22Bytes(raw, idHi, idLo) ?: return null
+    val v =
+      if (data.size >= 2) {
+        val raw16 = (data[0] shl 8) or data[1]
+        if (raw16 <= 1050) raw16 * 0.005 else raw16 / 1000.0
+      } else {
+        data[0] * 0.02
+      }
+    return if (v in 0.0..5.25) v else null
+  }
+
+  /**
+   * Decodes Nissan duty-cycle registers (`PURG VOL C/V`, `ALT DUTY`, `IACV` etc., `A * 0.5 %`).
+   */
+  fun parseMode22PercentHalf(raw: String, idHi: Int, idLo: Int): Double? {
+    val data = parseMode22Bytes(raw, idHi, idLo) ?: return null
+    val pct =
+      if (data.size >= 2) {
+        val raw16 = (data[0] shl 8) or data[1]
+        when {
+          raw16 * 0.5 in 0.0..100.0 -> raw16 * 0.5
+          raw16 * 0.1 in 0.0..100.0 -> raw16 * 0.1
+          else -> (data[0] * 0.5).coerceIn(0.0, 100.0)
+        }
+      } else {
+        (data[0] * 0.5).coerceIn(0.0, 100.0)
+      }
+    return if (pct in 0.0..100.0) pct else null
+  }
+
+  /**
+   * Decodes Nissan `13 xx` digital switch bitmask register (`62 13 xx <b0> [<b1>]`)
+   * into human-readable active bit positions + binary view (similar to EconTool switch panel).
+   */
+  fun parseMode22SwitchBitmask(raw: String, idHi: Int, idLo: Int): Pair<String, String>? {
+    val data = parseMode22Bytes(raw, idHi, idLo) ?: return null
+    val firstByte = data[0]
+    val activeBits =
+      (0..7).mapNotNull { bit -> if ((firstByte and (1 shl bit)) != 0) "b$bit" else null }
+    val binStr = Integer.toBinaryString(firstByte).padStart(8, '0')
+    val hexStr = data.joinToString(" ") { String.format(Locale.US, "%02X", it) }
+    val statusText =
+      if (activeBits.isEmpty()) "OFF ($binStr)"
+      else "ON[${activeBits.joinToString(",")}] ($binStr)"
+    return hexStr to statusText
+  }
+
+  /**
+   * Decodes Nissan KWP2000 Service `0x1A <localId>` ECU Identification (`5A <localId> <ascii/hex>`),
+   * filtering empty all-zero replies such as `5A 00 00`.
+   */
+  fun parseEcuId1A(raw: String, localId: Int? = null): String? {
+    val bytes = DtcHexDecoder.extractHexBytes(raw)
+    val idx = bytes.indexOf(0x5A)
+    if (idx < 0 || idx + 1 >= bytes.size) return null
+    val data =
+      if (localId != null && bytes.getOrNull(idx + 1) == localId) bytes.drop(idx + 2)
+      else bytes.drop(idx + 2)
+    val trimmed = data.dropWhile { it == 0x00 || it == 0xFF }.dropLastWhile { it == 0x00 || it == 0xFF }
+    if (trimmed.isEmpty()) return null
+    val ascii = trimmed.map { b -> if (b in 0x20..0x7E) b.toChar() else '.' }.joinToString("")
+    val alphaNumCount = ascii.count { it.isLetterOrDigit() }
+    return if (alphaNumCount >= 4) {
+      ascii.trim()
+    } else {
+      trimmed.joinToString("") { String.format(Locale.US, "%02X", it) }
+    }
+  }
+
+  /**
    * Decodes SAE PID wrapped inside Service 0x22 (`62 F4 <pid> <data...>` or `62 01 <pid> <data...>`).
    */
   fun parseMode22WrappedObdPid(pid: ObdPid, raw: String, prefixHi: Int): Double? {
@@ -418,12 +493,15 @@ object NissanConsultKLineParser {
    */
   fun parseKwpDtcAnyResponse(raw: String): Pair<Int, List<Pair<String, String>>>? {
     val bytes = DtcHexDecoder.extractHexBytes(raw)
+    if (bytes.isEmpty()) return null
+    if (bytes[0] == 0x7F && bytes.size <= 4) return null
     return when {
       bytes.contains(0x58) -> 0x58 to parseKwpDtcByPositiveSid(raw, 0x58)
       bytes.contains(0x57) -> 0x57 to parseKwpDtcByPositiveSid(raw, 0x57)
       bytes.contains(0x53) -> 0x53 to parseDtc53Response(bytes)
       bytes.contains(0x59) -> 0x59 to parseDtc59Response(bytes)
       bytes.contains(0x43) -> 0x43 to DtcHexDecoder.parseDtcs(raw, 0x43).map { it to "—" }
+      bytes.contains(0x47) -> 0x47 to DtcHexDecoder.parseDtcs(raw, 0x47).map { it to "Pending" }
       else -> null
     }
   }

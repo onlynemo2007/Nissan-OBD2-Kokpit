@@ -485,6 +485,14 @@ private fun KokpitNavHost(
         onOpenNissanConsult = { navController.navigate(KokpitRoutes.NISSAN_CONSULT) },
         onUseConsultProfile = viewModel::switchToNissanConsultProfile,
         onReconnect = viewModel::connectNow,
+        onRescanNissanSensors = viewModel::rescanNissanSensors,
+        isRescanning = isTestingProfile,
+        onToggleDashboardGauge = viewModel::toggleDashboardGauge,
+        onMoveDashboardGauge = viewModel::moveDashboardGauge,
+        onSetDashboardGaugeColumns = viewModel::setDashboardGaugeColumns,
+        onResetDashboardGauges = viewModel::resetDashboardGauges,
+        onApplyVitalDashboardPreset = viewModel::applyVitalDashboardPreset,
+        onUpdateGaugeAlerts = viewModel::updateAlerts,
       )
     }
     composable(KokpitRoutes.GAUGE) {
@@ -523,10 +531,13 @@ private fun KokpitNavHost(
         singleHistory = singleHistory,
         selectedMultiPids = selectedMultiPids,
         multiSeries = multiSeries,
+        isRescanning = isTestingProfile,
         onSelectSingleSensor = viewModel::selectSingleSensor,
         onToggleFavorite = viewModel::toggleFavoritePid,
         onToggleMultiPid = viewModel::toggleMultiSensorPid,
         onExportCsvUri = viewModel::exportCsvToUri,
+        onRescanNissanSensors = viewModel::rescanNissanSensors,
+        onApplyVitalDashboardPreset = viewModel::applyVitalDashboardPreset,
       )
     }
     composable(KokpitRoutes.CONNECTION_STATUS) {
@@ -588,6 +599,9 @@ private fun KokpitNavHost(
         prefs = prefs,
         onUpdateUnits = viewModel::updateUnits,
         onToggleWidget = viewModel::toggleWidget,
+        onToggleDashboardGauge = viewModel::toggleDashboardGauge,
+        onSetDashboardGaugeColumns = viewModel::setDashboardGaugeColumns,
+        onApplyVitalDashboardPreset = viewModel::applyVitalDashboardPreset,
       )
     }
     composable(KokpitRoutes.ENGINE_ALERTS) {
@@ -656,6 +670,7 @@ private fun KokpitNavHost(
         onReadDtcs = viewModel::readConsultDtcs,
         onClearDtcs = viewModel::clearConsultDtcs,
         onRunIavl = viewModel::runIdleAirVolumeLearning,
+        onRescanSensors = viewModel::rescanNissanSensors,
         onExitScreen = viewModel::onExitNissanConsultScreen,
       )
     }

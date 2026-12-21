@@ -165,9 +165,28 @@ object DtcHexDecoder {
       ObdPid.MAF -> if (b != null) ((a * 256) + b) / 100.0 else null
       ObdPid.THROTTLE -> a * 100.0 / 255.0
       ObdPid.O2_B1S1 -> a / 200.0
+      ObdPid.IGNITION_TIMING -> (a / 2.0) - 64.0
       ObdPid.DIST_SINCE_CLEAR -> if (b != null) ((a * 256) + b).toDouble() else null
       ObdPid.ECU_VOLTAGE -> if (b != null) ((a * 256) + b) / 1000.0 else null
     }
+  }
+
+  /**
+   * Decodes Mode 01 PID `0124` (Wideband O2 Bank 1 Sensor 1).
+   * Returns (lambda, voltageV) or null if the response is missing or invalid.
+   */
+  fun parseO2Wideband24(raw: String): Pair<Double, Double>? {
+    val bytes = extractHexBytes(raw)
+    val idx = findMode01Header(bytes, 0x24) ?: return null
+    val dataStart = idx + 2
+    if (dataStart + 3 >= bytes.size) return null
+    val a = bytes[dataStart]
+    val b = bytes[dataStart + 1]
+    val c = bytes[dataStart + 2]
+    val d = bytes[dataStart + 3]
+    val lambda = ((a * 256) + b) * 2.0 / 65536.0
+    val voltageV = ((c * 256) + d) * 8.0 / 65536.0
+    return if (lambda in 0.0..2.0 && voltageV in 0.0..8.0) lambda to voltageV else null
   }
 
   /**

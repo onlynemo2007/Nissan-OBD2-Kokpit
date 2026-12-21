@@ -16,6 +16,7 @@ import com.example.data.dtc.TranslatedDtc
 import com.example.data.local.AccentSchemePref
 import com.example.data.local.AppPreferences
 import com.example.data.local.BlackboxCaptureEntity
+import com.example.data.local.DashboardGaugeId
 import com.example.data.local.DashboardWidgetId
 import com.example.data.local.FontFamilyPref
 import com.example.data.local.FontSizePref
@@ -101,6 +102,10 @@ enum class SingleChartSensor(val label: String, val unit: String, val min: Doubl
   RPM("RPM Mesin", "rpm", 0.0, 8000.0),
   SPEED("Kecepatan", "km/jam", 0.0, 220.0),
   COOLANT("Suhu Coolant", "°C", 0.0, 130.0),
+  THROTTLE("Throttle", "%", 0.0, 100.0),
+  MAF("Aliran Udara (MAF)", "g/s", 0.0, 150.0),
+  LOAD("Beban Mesin", "%", 0.0, 100.0),
+  IGNITION_TIMING("Timing Pengapian", "°BTDC", -15.0, 50.0),
   VOLTAGE("Voltase Adaptor", "V", 9.0, 16.0),
 }
 
@@ -200,6 +205,7 @@ class ObdViewModel(application: Application) : AndroidViewModel(application) {
       repo.ensureDefaultVehicle()
       var initialized = false
       repo.preferencesStore.preferences.collect { prefs ->
+        session.updatePriorityDashboardGauges(prefs.dashboardGauges)
         if (!initialized) {
           initialized = true
           session.setInitialConfig(prefs.connection)
@@ -210,17 +216,19 @@ class ObdViewModel(application: Application) : AndroidViewModel(application) {
       }
     }
 
-    // 1-second clock & periodic tracker (Trip, Blackbox 60s, Single/Multi charts, Battery, Accel timer)
+    // 250ms live ticker (NowMs, Accel timer, Trip, Blackbox 60s, Single/Multi charts, Battery)
     viewModelScope.launch {
+      var tickCount = 0
       while (isActive) {
-        delay(850L)
+        delay(250L)
+        tickCount++
         val now = System.currentTimeMillis()
         _nowMs.value = now
         if (!isForeground) continue
 
         val snap = telemetry.value
         val prefs = preferences.value
-        val dtSec = ((now - lastTelemetrySampleMs).coerceIn(100L, 3000L)) / 1000.0
+        val dtSec = ((now - lastTelemetrySampleMs).coerceIn(80L, 3000L)) / 1000.0
         lastTelemetrySampleMs = now
 
         val speed = snap.freshValue(ObdPid.SPEED, now)
@@ -232,25 +240,32 @@ class ObdViewModel(application: Application) : AndroidViewModel(application) {
         val stft = snap.freshValue(ObdPid.STFT, now)
         val maf = snap.freshValue(ObdPid.MAF, now)
 
-        // Single-sensor 60-sample buffer
-        val singleVal =
-          when (_selectedSingleSensor.value) {
-            SingleChartSensor.RPM -> rpm
-            SingleChartSensor.SPEED -> speed
-            SingleChartSensor.COOLANT -> coolant
-            SingleChartSensor.VOLTAGE -> voltage
+        // Single-sensor & Multi-sensor 60-sample buffers sampled every ~500ms
+        if (tickCount % 2 == 0) {
+          val singleVal =
+            when (_selectedSingleSensor.value) {
+              SingleChartSensor.RPM -> rpm
+              SingleChartSensor.SPEED -> speed
+              SingleChartSensor.COOLANT -> coolant
+              SingleChartSensor.THROTTLE -> throttle
+              SingleChartSensor.MAF -> maf
+              SingleChartSensor.LOAD -> load
+              SingleChartSensor.IGNITION_TIMING ->
+                snap.freshValue(ObdPid.IGNITION_TIMING, now)
+                  ?: snap.extraMetrics["IGN_TIMING"]?.numericValue
+              SingleChartSensor.VOLTAGE -> snap.freshValue(ObdPid.ECU_VOLTAGE, now) ?: voltage
+            }
+          if (singleVal != null) {
+            _singleSensorHistory.update { (it + singleVal).takeLast(60) }
           }
-        if (singleVal != null) {
-          _singleSensorHistory.update { (it + singleVal).takeLast(60) }
-        }
 
-        // Multi-sensor 60-sample buffer
-        val multiValues =
-          _selectedMultiPids.value.mapNotNull { pid ->
-            snap.freshValue(pid, now)?.let { pid to it }
-          }.toMap()
-        if (multiValues.isNotEmpty()) {
-          _multiSensorSeries.update { (it + MultiSensorSeriesPoint(now, multiValues)).takeLast(60) }
+          val multiValues =
+            _selectedMultiPids.value.mapNotNull { pid ->
+              snap.freshValue(pid, now)?.let { pid to it }
+            }.toMap()
+          if (multiValues.isNotEmpty()) {
+            _multiSensorSeries.update { (it + MultiSensorSeriesPoint(now, multiValues)).takeLast(60) }
+          }
         }
 
         // Blackbox 60-sample ring buffer + auto overheat trigger (cooldown >= 45s)
@@ -609,6 +624,31 @@ class ObdViewModel(application: Application) : AndroidViewModel(application) {
       _isTestingProfile.value = true
       _consultProbeReport.value = session.runExperimentalConsultProbe()
       _isTestingProfile.value = false
+    }
+  }
+
+  fun rescanNissanSensors() {
+    viewModelScope.launch {
+      _isTestingProfile.value = true
+      _consultState.update { it.copy(isBusy = true, isLivePolling = false) }
+      session.rescanNissanSensors()
+        .onSuccess { count ->
+          _isTestingProfile.value = false
+          _consultState.update {
+            it.copy(
+              isBusy = false,
+              sessionActive = true,
+              statusMessage = "Berhasil memindai $count register sensor Nissan Service 22.",
+            )
+          }
+          showMessage("Pemindaian selesai: $count register sensor Service 22 aktif.")
+        }
+        .onFailure { err ->
+          _isTestingProfile.value = false
+          val msg = err.message ?: "Gagal memindai ulang sensor Nissan."
+          _consultState.update { it.copy(isBusy = false, statusMessage = msg) }
+          showMessage(msg)
+        }
     }
   }
 
@@ -980,6 +1020,35 @@ class ObdViewModel(application: Application) : AndroidViewModel(application) {
 
   fun toggleWidget(widget: DashboardWidgetId) {
     viewModelScope.launch { repo.preferencesStore.toggleWidget(widget) }
+  }
+
+  fun toggleDashboardGauge(gauge: DashboardGaugeId) {
+    viewModelScope.launch { repo.preferencesStore.toggleDashboardGauge(gauge) }
+  }
+
+  fun moveDashboardGauge(gauge: DashboardGaugeId, delta: Int) {
+    viewModelScope.launch { repo.preferencesStore.moveDashboardGauge(gauge, delta) }
+  }
+
+  fun setDashboardGaugeColumns(columns: Int) {
+    viewModelScope.launch { repo.preferencesStore.setDashboardGaugeColumns(columns) }
+  }
+
+  fun resetDashboardGauges() {
+    viewModelScope.launch {
+      repo.preferencesStore.resetDashboardGauges()
+      showMessage("Instrumen gauge dashboard dikembalikan ke default (RPM & Kecepatan).")
+    }
+  }
+
+  fun applyVitalDashboardPreset() {
+    viewModelScope.launch {
+      repo.preferencesStore.setDashboardGauges(
+        gauges = com.example.obd.VITAL_DASHBOARD_PRESET_GAUGES,
+        columns = 2,
+      )
+      showMessage("Preset 10 Sensor Vital (4 kategori) dipasang ke Dashboard.")
+    }
   }
 
   fun updateAlerts(rpmMax: Int? = null, speedMax: Int? = null, coolantC: Int? = null, vLow: Double? = null, vHigh: Double? = null) {

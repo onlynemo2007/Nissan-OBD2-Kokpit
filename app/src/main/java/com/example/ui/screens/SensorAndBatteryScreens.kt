@@ -59,6 +59,7 @@ import com.example.obd.formatTemp
 import com.example.ui.BatteryTestState
 import com.example.ui.SingleChartSensor
 import com.example.ui.components.SingleLineChartCanvas
+import com.example.ui.components.VitalSensorCategoriesSection
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalKokpitColors
 import java.util.Locale
@@ -201,13 +202,17 @@ fun SensorsScreen(
   singleHistory: List<Double>,
   selectedMultiPids: List<ObdPid>,
   multiSeries: List<MultiSensorSeriesPoint>,
+  isRescanning: Boolean = false,
   onSelectSingleSensor: (SingleChartSensor) -> Unit,
   onToggleFavorite: (ObdPid) -> Unit,
   onToggleMultiPid: (ObdPid) -> Unit,
   onExportCsvUri: (android.net.Uri) -> Unit,
+  onRescanNissanSensors: () -> Unit = {},
+  onApplyVitalDashboardPreset: () -> Unit = {},
 ) {
   val semantic = LocalKokpitColors.current
   var showMultiGraph by remember { mutableStateOf(false) }
+  var showVitalOnly by remember { mutableStateOf(true) }
 
   val csvCreateLauncher =
     rememberLauncherForActivityResult(
@@ -243,6 +248,49 @@ fun SensorsScreen(
           Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(modifier = Modifier.width(4.dp))
           Text("CSV")
+        }
+      }
+    }
+
+    if (telemetry.connectionStatus != com.example.obd.ConnectionStatus.DISCONNECTED) {
+      item {
+        Card(
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+          border = BorderStroke(1.dp, semantic.cardBorder),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = "Protokol: ${telemetry.protocolDesc}",
+                  style = MaterialTheme.typography.labelLarge,
+                )
+                val sub =
+                  buildList {
+                    telemetry.ecuPartNumber?.let { add("Part ECU: $it") }
+                    telemetry.pollRateHz?.let { add(String.format(Locale.US, "Refresh: %.1f Hz", it)) }
+                    add("PID Aktif: ${telemetry.supportedPids.size}")
+                  }.joinToString(" • ")
+                Text(
+                  text = sub,
+                  style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                  color = MaterialTheme.colorScheme.primary,
+                )
+              }
+              FilledTonalButton(
+                onClick = onRescanNissanSensors,
+                enabled = !isRescanning,
+                modifier = Modifier.testTag("sensors_rescan_nissan_button"),
+              ) {
+                Text(if (isRescanning) "Memindai..." else "Pindai CID 22")
+              }
+            }
+          }
         }
       }
     }
@@ -301,6 +349,8 @@ fun SensorsScreen(
                 ObdPid.THROTTLE,
                 ObdPid.MAF,
                 ObdPid.STFT,
+                ObdPid.LTFT,
+                ObdPid.IGNITION_TIMING,
               ).forEach { pid ->
                 val idx = selectedMultiPids.indexOf(pid)
                 FilterChip(
@@ -356,12 +406,43 @@ fun SensorsScreen(
       }
     }
 
-    // Live Sensor List with Favorites
+    // Live Sensor List view selector: 4 Vital Categories vs All PIDs
     item {
-      Text("Daftar PID ECU & Favorit", style = MaterialTheme.typography.titleMedium)
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        FilterChip(
+          selected = showVitalOnly,
+          onClick = { showVitalOnly = true },
+          label = { Text("10 Sensor Vital (4 Kategori)") },
+          modifier = Modifier.testTag("sensors_filter_vital_chip"),
+        )
+        FilterChip(
+          selected = !showVitalOnly,
+          onClick = { showVitalOnly = false },
+          label = { Text("Semua PID ECU") },
+          modifier = Modifier.testTag("sensors_filter_all_chip"),
+        )
+      }
     }
 
-    items(allPids, key = { it.name }) { pid ->
+    if (showVitalOnly) {
+      item {
+        VitalSensorCategoriesSection(
+          telemetry = telemetry,
+          useFahrenheit = prefs.useFahrenheit,
+          nowMs = nowMs,
+          showApplyPresetButton = true,
+          onApplyPreset = onApplyVitalDashboardPreset,
+        )
+      }
+    } else {
+      item {
+        Text("Daftar PID ECU & Favorit", style = MaterialTheme.typography.titleMedium)
+      }
+
+      items(allPids, key = { it.name }) { pid ->
       val rawVal = telemetry.freshValue(pid, nowMs)
       val formatted = formatPidForDisplay(pid, rawVal, prefs)
       val isFav = prefs.favoritePids.contains(pid)
@@ -403,6 +484,7 @@ fun SensorsScreen(
           }
         }
       }
+    }
     }
   }
 }
@@ -478,6 +560,7 @@ private fun formatPidForDisplay(pid: ObdPid, value: Double?, prefs: AppPreferenc
     ObdPid.STFT, ObdPid.LTFT -> String.format(Locale.US, "%+.1f %%", value)
     ObdPid.MAF -> String.format(Locale.US, "%.1f g/s", value)
     ObdPid.O2_B1S1 -> String.format(Locale.US, "%.2f V", value)
+    ObdPid.IGNITION_TIMING -> String.format(Locale.US, "%.1f° BTDC", value)
     ObdPid.ECU_VOLTAGE -> String.format(Locale.US, "%.2f V", value)
     ObdPid.MAP, ObdPid.FUEL_PRESSURE -> "${value.toInt()} kPa"
     ObdPid.DIST_SINCE_CLEAR -> "${value.toInt()} km"

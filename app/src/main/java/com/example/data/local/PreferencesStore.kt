@@ -64,6 +64,40 @@ enum class DashboardWidgetId(val label: String) {
   IAT("Suhu Intake (IAT)"),
 }
 
+enum class DashboardGaugeId(
+  val label: String,
+  val shortLabel: String,
+  val defaultUnit: String,
+  val minValue: Double,
+  val maxValue: Double,
+  val warningThreshold: Double?,
+  val linkedPid: ObdPid? = null,
+  val extraMetricKey: String? = null,
+) {
+  RPM("RPM Mesin", "RPM", "rpm", 0.0, 8000.0, 6500.0, linkedPid = ObdPid.RPM),
+  SPEED("Kecepatan", "Speed", "km/jam", 0.0, 220.0, null, linkedPid = ObdPid.SPEED),
+  COOLANT("Suhu Coolant", "ECT", "°C", 0.0, 130.0, 102.0, linkedPid = ObdPid.COOLANT),
+  VOLTAGE("Voltase ECU (0142)", "Volt", "V", 9.0, 16.0, 14.9, linkedPid = ObdPid.ECU_VOLTAGE),
+  THROTTLE("Posisi Throttle", "TPS", "%", 0.0, 100.0, null, linkedPid = ObdPid.THROTTLE),
+  ENGINE_LOAD("Beban Mesin", "Load", "%", 0.0, 100.0, 90.0, linkedPid = ObdPid.ENGINE_LOAD),
+  MAF("Aliran Udara (MAF)", "MAF", "g/s", 0.0, 120.0, null, linkedPid = ObdPid.MAF),
+  IAT("Suhu Intake (IAT)", "IAT", "°C", -10.0, 90.0, 65.0, linkedPid = ObdPid.IAT),
+  MAP("Tekanan Intake (MAP)", "MAP", "kPa", 0.0, 255.0, null, linkedPid = ObdPid.MAP),
+  STFT("Koreksi BBM (STFT)", "STFT", "%", -25.0, 25.0, 18.0, linkedPid = ObdPid.STFT),
+  LTFT("Self-Learn (LTFT)", "LTFT", "%", -25.0, 25.0, 18.0, linkedPid = ObdPid.LTFT),
+  O2_B1S1("O2 B1S1 (0114/24)", "O2 S1", "V", 0.0, 1.2, null, linkedPid = ObdPid.O2_B1S1),
+  FUEL_PRESSURE("Tekanan BBM", "Fuel P", "kPa", 0.0, 500.0, null, linkedPid = ObdPid.FUEL_PRESSURE),
+  IGN_TIMING("Timing Pengapian", "Timing", "°BTDC", -15.0, 60.0, null, linkedPid = ObdPid.IGNITION_TIMING, extraMetricKey = "IGN_TIMING"),
+  IACV("Katup Idle (IACV)", "IACV", "%", 0.0, 100.0, null, extraMetricKey = "IACV_AAC"),
+  INJ_PULSE("Injector Pulse B1", "Injektor", "ms", 0.0, 25.0, null, extraMetricKey = "INJ_PULSE"),
+  BASE_FUEL("Base Fuel Schedule", "BaseFuel", "ms", 0.0, 25.0, null, extraMetricKey = "BASE_FUEL"),
+  TPS1_VOLT("Tegangan TPS 1", "TPS1 V", "V", 0.0, 5.0, null, extraMetricKey = "TPS1_VOLT"),
+  MAF_VOLT("Tegangan MAF", "MAF V", "V", 0.0, 5.0, null, extraMetricKey = "MAF_VOLT"),
+  APP1_VOLT("Pedal Gas (APP 1)", "APP1 V", "V", 0.0, 5.0, null, extraMetricKey = "APP1_VOLT"),
+  ALT_DUTY("Duty Alternator", "Alt Duty", "%", 0.0, 100.0, null, extraMetricKey = "ALT_DUTY"),
+  PURGE_CV("Purge EVAP Valve", "EVAP", "%", 0.0, 100.0, null, extraMetricKey = "PURGE_CV"),
+}
+
 data class AppPreferences(
   val connection: ConnectionConfig = ConnectionConfig(),
   val useMph: Boolean = false,
@@ -78,6 +112,9 @@ data class AppPreferences(
       DashboardWidgetId.THROTTLE,
       DashboardWidgetId.MAF,
     ),
+  val dashboardGauges: List<DashboardGaugeId> =
+    listOf(DashboardGaugeId.RPM, DashboardGaugeId.SPEED),
+  val dashboardGaugeColumns: Int = 2,
   val favoritePids: Set<ObdPid> =
     setOf(ObdPid.RPM, ObdPid.SPEED, ObdPid.COOLANT, ObdPid.THROTTLE, ObdPid.MAF),
   val rpmMaxScale: Int = 8000,
@@ -108,6 +145,8 @@ class PreferencesStore(private val context: Context) {
     val USE_FAHRENHEIT = booleanPreferencesKey("use_fahrenheit")
     val USE_L100KM = booleanPreferencesKey("use_l100km")
     val WIDGETS = stringPreferencesKey("widgets")
+    val DASHBOARD_GAUGES = stringPreferencesKey("dashboard_gauges")
+    val DASHBOARD_GAUGE_COLS = intPreferencesKey("dashboard_gauge_cols")
     val FAVORITE_PIDS = stringPreferencesKey("favorite_pids")
 
     val RPM_MAX = intPreferencesKey("rpm_max")
@@ -140,6 +179,16 @@ class PreferencesStore(private val context: Context) {
           ?.takeIf { it.isNotEmpty() }
           ?: AppPreferences().enabledWidgets
 
+      val gaugeList =
+        prefs[Keys.DASHBOARD_GAUGES]
+          ?.split(',')
+          ?.mapNotNull { name -> runCatching { DashboardGaugeId.valueOf(name) }.getOrNull() }
+          ?.distinct()
+          ?.takeIf { it.isNotEmpty() }
+          ?: AppPreferences().dashboardGauges
+
+      val gaugeCols = (prefs[Keys.DASHBOARD_GAUGE_COLS] ?: 2).coerceIn(1, 3)
+
       val favSet =
         prefs[Keys.FAVORITE_PIDS]
           ?.split(',')
@@ -163,6 +212,8 @@ class PreferencesStore(private val context: Context) {
         useFahrenheit = prefs[Keys.USE_FAHRENHEIT] ?: false,
         useLPer100Km = prefs[Keys.USE_L100KM] ?: false,
         enabledWidgets = widgetSet,
+        dashboardGauges = gaugeList,
+        dashboardGaugeColumns = gaugeCols,
         favoritePids = favSet,
         rpmMaxScale = prefs[Keys.RPM_MAX] ?: 8000,
         speedMaxScale = prefs[Keys.SPEED_MAX] ?: 220,
@@ -231,6 +282,67 @@ class PreferencesStore(private val context: Context) {
         current.add(widget)
       }
       prefs[Keys.WIDGETS] = current.joinToString(",") { it.name }
+    }
+  }
+
+  suspend fun toggleDashboardGauge(gauge: DashboardGaugeId) {
+    context.dataStore.edit { prefs ->
+      val current =
+        prefs[Keys.DASHBOARD_GAUGES]
+          ?.split(',')
+          ?.mapNotNull { runCatching { DashboardGaugeId.valueOf(it) }.getOrNull() }
+          ?.distinct()
+          ?.toMutableList()
+          ?: AppPreferences().dashboardGauges.toMutableList()
+      if (current.contains(gauge)) {
+        if (current.size > 1) {
+          current.remove(gauge)
+        }
+      } else if (current.size < 10) {
+        current.add(gauge)
+      }
+      prefs[Keys.DASHBOARD_GAUGES] = current.joinToString(",") { it.name }
+    }
+  }
+
+  suspend fun moveDashboardGauge(gauge: DashboardGaugeId, delta: Int) {
+    context.dataStore.edit { prefs ->
+      val current =
+        prefs[Keys.DASHBOARD_GAUGES]
+          ?.split(',')
+          ?.mapNotNull { runCatching { DashboardGaugeId.valueOf(it) }.getOrNull() }
+          ?.distinct()
+          ?.toMutableList()
+          ?: AppPreferences().dashboardGauges.toMutableList()
+      val idx = current.indexOf(gauge)
+      val target = idx + delta
+      if (idx in current.indices && target in current.indices) {
+        val item = current.removeAt(idx)
+        current.add(target, item)
+        prefs[Keys.DASHBOARD_GAUGES] = current.joinToString(",") { it.name }
+      }
+    }
+  }
+
+  suspend fun setDashboardGauges(gauges: List<DashboardGaugeId>, columns: Int? = null) {
+    val clean = gauges.distinct().take(10)
+    if (clean.isEmpty()) return
+    context.dataStore.edit { prefs ->
+      prefs[Keys.DASHBOARD_GAUGES] = clean.joinToString(",") { it.name }
+      columns?.let { prefs[Keys.DASHBOARD_GAUGE_COLS] = it.coerceIn(1, 3) }
+    }
+  }
+
+  suspend fun setDashboardGaugeColumns(columns: Int) {
+    context.dataStore.edit { prefs ->
+      prefs[Keys.DASHBOARD_GAUGE_COLS] = columns.coerceIn(1, 3)
+    }
+  }
+
+  suspend fun resetDashboardGauges() {
+    context.dataStore.edit { prefs ->
+      prefs[Keys.DASHBOARD_GAUGES] = AppPreferences().dashboardGauges.joinToString(",") { it.name }
+      prefs[Keys.DASHBOARD_GAUGE_COLS] = 2
     }
   }
 

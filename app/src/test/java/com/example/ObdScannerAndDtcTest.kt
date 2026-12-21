@@ -180,5 +180,111 @@ class ObdScannerAndDtcTest {
     assertEquals(0x59 to emptyList<Pair<String, String>>(), NissanConsultKLineParser.parseKwpDtcAnyResponse("59 02 FF"))
     assertEquals(0x59 to listOf("P0300" to "0x2F"), NissanConsultKLineParser.parseKwpDtcAnyResponse("59 02 FF 03 00 2F"))
     assertEquals(0x43 to listOf("P0171" to "—"), NissanConsultKLineParser.parseKwpDtcAnyResponse("43 01 71 00 00"))
+    assertEquals(0x47 to listOf("P0103" to "Pending"), NissanConsultKLineParser.parseKwpDtcAnyResponse("47 01 03 00 00"))
+    assertEquals(null, NissanConsultKLineParser.parseKwpDtcAnyResponse("7F 18 11"))
+    assertEquals(null, NissanConsultKLineParser.parseKwpDtcAnyResponse("7F 03 11"))
+    assertEquals(null, NissanConsultKLineParser.parseKwpDtcAnyResponse("7F 19 11"))
+
+    // Dashboard gauge customization defaults and catalog
+    assertTrue(com.example.data.local.DashboardGaugeId.entries.size >= 20)
+    assertEquals(
+      listOf(com.example.data.local.DashboardGaugeId.RPM, com.example.data.local.DashboardGaugeId.SPEED),
+      com.example.data.local.AppPreferences().dashboardGauges,
+    )
+
+    // EconTool Nissan extended parsers: 5mV voltages, half-percent duties, 13xx bitmask switches, 1A ECU ID
+    assertEquals(1.25, NissanConsultKLineParser.parseMode22Voltage5mV("62 12 05 00 FA", 0x12, 0x05) ?: -1.0, 0.01)
+    assertEquals(0.48, NissanConsultKLineParser.parseMode22Voltage5mV("62 12 07 18", 0x12, 0x07) ?: -1.0, 0.01)
+    assertEquals(32.5, NissanConsultKLineParser.parseMode22PercentHalf("62 11 0D 41", 0x11, 0x0D) ?: -1.0, 0.1)
+    assertEquals(
+      "2A" to "ON[b1,b3,b5] (00101010)",
+      NissanConsultKLineParser.parseMode22SwitchBitmask("62 13 01 2A", 0x13, 0x01),
+    )
+    assertEquals(
+      "00" to "OFF (00000000)",
+      NissanConsultKLineParser.parseMode22SwitchBitmask("62 13 02 00", 0x13, 0x02),
+    )
+    assertEquals(null, NissanConsultKLineParser.parseEcuId1A("5A 80 00 00", 0x80))
+    assertEquals(
+      "23710-ED000",
+      NissanConsultKLineParser.parseEcuId1A("5A 81 32 33 37 31 30 2D 45 44 30 30 30", 0x81),
+    )
+  }
+
+  @Test
+  fun `vital 10 sensors across 4 categories decode 010E, 0124 and evaluate MR18DE thresholds`() {
+    // Mode 01 PID 010E Ignition Timing Advance: 0x96 = 150 -> (150 / 2) - 64 = 11.0 deg BTDC
+    assertEquals(11.0, DtcHexDecoder.parsePidValue(ObdPid.IGNITION_TIMING, "41 0E 96") ?: -99.0, 0.05)
+
+    // Mode 01 PID 0124 Wideband O2 B1S1: lambda=1.0 (0x8000), voltage=2.5V (0x5000)
+    val wb = DtcHexDecoder.parseO2Wideband24("41 24 80 00 50 00")
+    assertNotNull(wb)
+    assertEquals(1.0, wb!!.first, 0.01)
+    assertEquals(2.5, wb.second, 0.01)
+
+    // Exactly 10 vital sensors grouped into 4 categories
+    assertEquals(4, com.example.obd.VitalSensorCategory.entries.size)
+    assertEquals(10, com.example.obd.VitalSensorId.entries.size)
+    assertEquals(10, com.example.obd.VITAL_DASHBOARD_PRESET_GAUGES.size)
+
+    val now = 100_000L
+    val idleHealthy =
+      com.example.obd.TelemetrySnapshot(
+        samples =
+          mapOf(
+            ObdPid.RPM to com.example.obd.PidSample(750.0, now),
+            ObdPid.SPEED to com.example.obd.PidSample(0.0, now),
+            ObdPid.MAF to com.example.obd.PidSample(2.2, now),
+            ObdPid.STFT to com.example.obd.PidSample(1.5, now),
+            ObdPid.LTFT to com.example.obd.PidSample(-2.0, now),
+            ObdPid.O2_B1S1 to com.example.obd.PidSample(0.45, now),
+            ObdPid.IGNITION_TIMING to com.example.obd.PidSample(11.0, now),
+            ObdPid.THROTTLE to com.example.obd.PidSample(2.5, now),
+            ObdPid.ENGINE_LOAD to com.example.obd.PidSample(20.0, now),
+            ObdPid.COOLANT to com.example.obd.PidSample(88.0, now),
+            ObdPid.IAT to com.example.obd.PidSample(42.0, now),
+            ObdPid.ECU_VOLTAGE to com.example.obd.PidSample(14.1, now),
+          ),
+      )
+    val evalHealthy = com.example.obd.VitalSensorEvaluator.evaluateAll(idleHealthy, false, now)
+    assertTrue(evalHealthy.all { it.status == com.example.obd.VitalHealthStatus.NORMAL })
+
+    val faultSnap =
+      com.example.obd.TelemetrySnapshot(
+        samples =
+          mapOf(
+            ObdPid.RPM to com.example.obd.PidSample(750.0, now),
+            ObdPid.STFT to com.example.obd.PidSample(14.5, now),
+            ObdPid.THROTTLE to com.example.obd.PidSample(8.2, now),
+            ObdPid.COOLANT to com.example.obd.PidSample(101.0, now),
+            ObdPid.IAT to com.example.obd.PidSample(-40.0, now),
+            ObdPid.ECU_VOLTAGE to com.example.obd.PidSample(12.7, now),
+          ),
+      )
+    val faultById = com.example.obd.VitalSensorEvaluator.evaluateAll(faultSnap, false, now).associateBy { it.id }
+    assertEquals(com.example.obd.VitalHealthStatus.CRITICAL, faultById[com.example.obd.VitalSensorId.STFT]?.status)
+    assertEquals(com.example.obd.VitalHealthStatus.CRITICAL, faultById[com.example.obd.VitalSensorId.THROTTLE]?.status)
+    assertEquals(com.example.obd.VitalHealthStatus.CRITICAL, faultById[com.example.obd.VitalSensorId.ECT]?.status)
+    assertEquals(com.example.obd.VitalHealthStatus.CRITICAL, faultById[com.example.obd.VitalSensorId.IAT]?.status)
+    assertEquals(com.example.obd.VitalHealthStatus.CRITICAL, faultById[com.example.obd.VitalSensorId.CONTROL_VOLTAGE]?.status)
+
+    // Revving/driving switches MAF/TPS/Load/Timing to INFO_LOAD rather than false CRITICAL
+    val drivingSnap =
+      com.example.obd.TelemetrySnapshot(
+        samples =
+          mapOf(
+            ObdPid.RPM to com.example.obd.PidSample(2800.0, now),
+            ObdPid.SPEED to com.example.obd.PidSample(60.0, now),
+            ObdPid.MAF to com.example.obd.PidSample(14.0, now),
+            ObdPid.IGNITION_TIMING to com.example.obd.PidSample(32.0, now),
+            ObdPid.THROTTLE to com.example.obd.PidSample(22.0, now),
+            ObdPid.ENGINE_LOAD to com.example.obd.PidSample(55.0, now),
+          ),
+      )
+    val drivingById = com.example.obd.VitalSensorEvaluator.evaluateAll(drivingSnap, false, now).associateBy { it.id }
+    assertEquals(com.example.obd.VitalHealthStatus.INFO_LOAD, drivingById[com.example.obd.VitalSensorId.MAF]?.status)
+    assertEquals(com.example.obd.VitalHealthStatus.INFO_LOAD, drivingById[com.example.obd.VitalSensorId.IGNITION_TIMING]?.status)
+    assertEquals(com.example.obd.VitalHealthStatus.INFO_LOAD, drivingById[com.example.obd.VitalSensorId.THROTTLE]?.status)
+    assertEquals(com.example.obd.VitalHealthStatus.INFO_LOAD, drivingById[com.example.obd.VitalSensorId.ENGINE_LOAD]?.status)
   }
 }

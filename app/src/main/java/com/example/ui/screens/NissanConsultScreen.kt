@@ -76,6 +76,7 @@ fun NissanConsultScreen(
   onReadDtcs: (NissanConsultModule) -> Unit,
   onClearDtcs: (NissanConsultModule) -> Unit,
   onRunIavl: () -> Unit,
+  onRescanSensors: () -> Unit = {},
   onExitScreen: () -> Unit = {},
 ) {
   DisposableEffect(Unit) {
@@ -318,10 +319,27 @@ fun NissanConsultScreen(
               Text(if (state.isLivePolling) "Hentikan Polling" else "Polling Live")
             }
           }
+          OutlinedButton(
+            onClick = onRescanSensors,
+            enabled = isAdapterReady && !state.isBusy,
+            modifier = Modifier.fillMaxWidth().testTag("consult_rescan_cid_button"),
+          ) {
+            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Pindai Ulang Semua Sensor Service 22 & ECU ID (1A)")
+          }
+
+          (state.liveData?.ecuPartNumber ?: telemetry.ecuPartNumber)?.let { ecuId ->
+            Text(
+              text = "Identifikasi ECU (1A): $ecuId",
+              style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily),
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
 
           state.liveData?.let { live ->
             val extraMetrics =
-              listOfNotNull(
+              (listOfNotNull(
                 live.speedKmh?.let { "Kecepatan" to "${it.toInt()} km/jam" },
                 live.batteryVoltageV?.let { "Voltase ECU" to String.format(Locale.US, "%.2f V", it) },
                 live.iatTempC?.let { "Suhu Intake" to "${it.toInt()} °C" },
@@ -337,7 +355,12 @@ fun NissanConsultScreen(
                 live.iacvPct?.let { "IACV/AAC" to String.format(Locale.US, "%.1f %%", it) },
                 live.baseFuelMs?.let { "Base Fuel" to String.format(Locale.US, "%.2f ms", it) },
                 live.injPulseMs?.let { "Injektor B1" to String.format(Locale.US, "%.2f ms", it) },
-              ) + live.rawCidValues.entries.map { (cid, v) -> "CID $cid" to v }
+              ) + telemetry.extraMetrics.values
+                .filter { it.key !in setOf("IGN_TIMING", "IACV_AAC", "BASE_FUEL", "INJ_PULSE", "O2_B1S2") }
+                .map { it.label to it.formattedValue } +
+                live.rawCidValues.entries
+                  .filter { (cid, _) -> telemetry.extraMetrics.values.none { it.cidHex == cid } }
+                  .map { (cid, v) -> "CID $cid" to v }).distinctBy { it.first }
             if (extraMetrics.isNotEmpty()) {
               FlowRow(
                 modifier = Modifier.fillMaxWidth(),

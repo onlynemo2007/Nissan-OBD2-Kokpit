@@ -1,6 +1,7 @@
 package com.example.obd
 
 import android.content.Context
+import com.example.data.local.DashboardGaugeId
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -79,9 +80,20 @@ class ElmSessionManager(
         consultPollFlavor == ConsultPollFlavor.CONSULT_MODE22
   private var activeMode22Regs: List<Mode22Register> = emptyList()
   private var activeMode22DiscoveredSummary: String? = null
+  private var activeEcuPartNumber: String? = null
   private val activeExtraMetrics: MutableMap<String, ConsultExtraSensor> = linkedMapOf()
   private var autoConsultFallbackAttempted: Boolean = false
   private var activeConsultStrategyLabel: String = "Nissan CONSULT-II (ATSP5 • 81 10 FC)"
+  private var secondaryRegCursor: Int = 0
+  private var secondaryPidCursor: Int = 0
+  private var smoothedPollRateHz: Double? = null
+  @Volatile
+  private var priorityDashboardGauges: List<DashboardGaugeId> =
+    listOf(DashboardGaugeId.RPM, DashboardGaugeId.SPEED)
+
+  fun updatePriorityDashboardGauges(gauges: List<DashboardGaugeId>) {
+    priorityDashboardGauges = gauges.ifEmpty { listOf(DashboardGaugeId.RPM, DashboardGaugeId.SPEED) }
+  }
 
   private fun activeMode22SupportedPids(): Set<Int> =
     activeMode22Regs.mapNotNull { it.obdPid?.pidNumber }.toSet()
@@ -159,7 +171,11 @@ class ElmSessionManager(
       autoConsultFallbackAttempted = false
       activeMode22Regs = emptyList()
       activeMode22DiscoveredSummary = null
+      activeEcuPartNumber = null
       activeExtraMetrics.clear()
+      secondaryRegCursor = 0
+      secondaryPidCursor = 0
+      smoothedPollRateHz = null
       consultPollFlavor =
         if (config.protocol == ElmProtocol.NISSAN_CONSULT_II) ConsultPollFlavor.CONSULT_2101
         else ConsultPollFlavor.NONE
@@ -238,7 +254,11 @@ class ElmSessionManager(
       consultPollFlavor = ConsultPollFlavor.NONE
       activeMode22Regs = emptyList()
       activeMode22DiscoveredSummary = null
+      activeEcuPartNumber = null
       activeExtraMetrics.clear()
+      secondaryRegCursor = 0
+      secondaryPidCursor = 0
+      smoothedPollRateHz = null
       autoConsultFallbackAttempted = false
       commandMutex.withLock {
         try {
@@ -269,14 +289,14 @@ class ElmSessionManager(
     runRawLocked(transport, "ATH0", cmdTimeout)
     runRawLocked(transport, "ATS1", cmdTimeout)
     runRawLocked(transport, "ATAL", cmdTimeout)
-    runRawLocked(transport, "ATAT1", cmdTimeout)
+    runRawLocked(transport, "ATAT2", cmdTimeout)
     runRawLocked(transport, "ATSP${config.protocol.atspCode}", cmdTimeout)
     if (
       config.protocol == ElmProtocol.KWP_FAST ||
         config.protocol == ElmProtocol.KWP_SLOW ||
         config.protocol == ElmProtocol.NISSAN_CONSULT_II
     ) {
-      runRawLocked(transport, "ATST 64", cmdTimeout)
+      runRawLocked(transport, "ATST 40", cmdTimeout)
     }
 
     val ati = runRawLocked(transport, "ATI", cmdTimeout)
@@ -350,6 +370,7 @@ class ElmSessionManager(
           supportedPids = kwpSupported,
           extraMetrics = activeExtraMetrics.toMap(),
           service22Summary = activeMode22DiscoveredSummary,
+          ecuPartNumber = activeEcuPartNumber ?: prev.ecuPartNumber,
           connectionStatus = status,
           lastError =
             when {
@@ -465,6 +486,7 @@ class ElmSessionManager(
               supportedPids = supported,
               extraMetrics = activeExtraMetrics.toMap(),
               service22Summary = activeMode22DiscoveredSummary,
+              ecuPartNumber = activeEcuPartNumber ?: prev.ecuPartNumber,
               connectionStatus = ConnectionStatus.ECU_CONNECTED,
               lastError = null,
             )
@@ -543,46 +565,77 @@ class ElmSessionManager(
     pollingJob?.cancel()
     pollingJob =
       scope.launch(Dispatchers.IO) {
-        val basePids =
+        val fastMode01Pids = listOf(ObdPid.SPEED, ObdPid.RPM, ObdPid.THROTTLE, ObdPid.MAF)
+        val secondaryMode01Pids =
           listOf(
-            ObdPid.SPEED,
-            ObdPid.RPM,
             ObdPid.COOLANT,
             ObdPid.ENGINE_LOAD,
-            ObdPid.THROTTLE,
-            ObdPid.MAF,
             ObdPid.IAT,
             ObdPid.MAP,
             ObdPid.STFT,
             ObdPid.LTFT,
             ObdPid.O2_B1S1,
+            ObdPid.IGNITION_TIMING,
             ObdPid.FUEL_PRESSURE,
             ObdPid.ECU_VOLTAGE,
           )
-        val fallbackCore = listOf(ObdPid.RPM, ObdPid.SPEED, ObdPid.COOLANT, ObdPid.THROTTLE, ObdPid.ENGINE_LOAD)
+        val fallbackCore = listOf(ObdPid.RPM, ObdPid.SPEED, ObdPid.COOLANT, ObdPid.THROTTLE)
         var cycleCounter = 0
         var consecutiveEmptyCycles = 0
+
+        // Tune ELM327 for fast live K-Line / CAN turnaround during active polling
+        try {
+          commandMutex.withLock {
+            val t = activeTransport
+            if (t != null && t.isConnected()) {
+              t.sendCommand("ATAT2", 1000L)
+              if (isUsingConsultPolling || consultPollFlavor == ConsultPollFlavor.KWP_8110FC_MODE01) {
+                t.sendCommand("ATST 28", 1000L)
+              }
+            }
+          }
+        } catch (_: Exception) {}
 
         while (isActive && isForegrounded) {
           val transport = activeTransport ?: break
           if (!transport.isConnected()) break
+          val cycleStartMs = System.currentTimeMillis()
 
           val supported = _telemetry.value.supportedPids
-          // Always poll critical driving PIDs first, rotate secondary PIDs every few cycles
+          val customFastPids = priorityDashboardGauges.mapNotNull { it.linkedPid }
+          val combinedFastPids = (fastMode01Pids + customFastPids).distinct().take(10)
           val pidsToPoll =
             if (supported.isEmpty()) {
-              fallbackCore
+              (combinedFastPids + fallbackCore).distinct().take(10)
             } else {
-              val matched =
-                basePids.filterIndexed { idx, pid ->
-                  pid.pidNumber in supported && (idx < 6 || cycleCounter % 3 == 0)
-                }
-              matched.ifEmpty {
-                basePids.filter { it.pidNumber in supported }.ifEmpty { fallbackCore }
+              val fastMatched = combinedFastPids.filter { pid ->
+                pid.pidNumber in supported || (pid == ObdPid.O2_B1S1 && 0x24 in supported)
+              }.toMutableList()
+              val secMatched = secondaryMode01Pids.filter { pid ->
+                (pid.pidNumber in supported || (pid == ObdPid.O2_B1S1 && 0x24 in supported)) && pid !in fastMatched
+              }
+              if (fastMatched.isEmpty() && secMatched.isEmpty()) {
+                fallbackCore
+              } else {
+                val secTake =
+                  if (cycleCounter == 0) {
+                    secMatched
+                  } else if (secMatched.isNotEmpty()) {
+                    val rot = mutableListOf<ObdPid>()
+                    val takeCount = minOf(2, secMatched.size)
+                    for (k in 0 until takeCount) {
+                      rot.add(secMatched[(secondaryPidCursor + k) % secMatched.size])
+                    }
+                    secondaryPidCursor = (secondaryPidCursor + takeCount) % secMatched.size
+                    rot
+                  } else {
+                    emptyList()
+                  }
+                (fastMatched + secTake).distinct()
               }
             }
 
-          val pollTimeoutMs = currentConfig.timeoutMs.coerceAtLeast(2500L)
+          val pollTimeoutMs = currentConfig.timeoutMs.coerceIn(1200L, 2200L)
 
           try {
             commandMutex.withLock {
@@ -591,8 +644,6 @@ class ElmSessionManager(
 
               if (isUsingConsultPolling) {
                 if (!isConsultSessionActive || currentConsultModule != NissanConsultModule.ECM) {
-                  // Do not immediately re-run 7-candidate init on cycle 0 after initializeAdapter just tried;
-                  // retry periodically (~every 5s) while keeping ADAPTER_READY status and live ATRV voltage.
                   if (cycleCounter > 0 && cycleCounter % 25 == 0) {
                     try {
                       initConsultModuleLocked(transport, NissanConsultModule.ECM)
@@ -611,10 +662,10 @@ class ElmSessionManager(
                   var parsed: ConsultLiveData2101? = null
                   var rawPoll = ""
                   if (consultPollFlavor == ConsultPollFlavor.CONSULT_MODE22) {
-                    parsed = pollMode22SamplesLocked(transport, pollTimeoutMs.coerceAtLeast(3500L), updatedSamples, cycleCounter)
+                    parsed = pollMode22SamplesLocked(transport, pollTimeoutMs.coerceAtLeast(1800L), updatedSamples, cycleCounter)
                     rawPoll = parsed?.rawHex ?: ""
                   } else {
-                    rawPoll = transport.sendCommand("21 01", pollTimeoutMs.coerceAtLeast(3500L))
+                    rawPoll = transport.sendCommand("21 01", pollTimeoutMs.coerceAtLeast(2200L))
                     parsed = NissanConsultKLineParser.parseLiveData2101(rawPoll)
                     if (parsed != null) {
                       parsed.rpm?.let { updatedSamples[ObdPid.RPM] = PidSample(it, sampleNow) }
@@ -622,8 +673,11 @@ class ElmSessionManager(
                       parsed.speedKmh?.let { updatedSamples[ObdPid.SPEED] = PidSample(it, sampleNow) }
                     }
                   }
+                  val hasMode22VoltReg =
+                    consultPollFlavor == ConsultPollFlavor.CONSULT_MODE22 &&
+                      activeMode22Regs.any { it.kind == "BATTERY" }
                   val atrvVolt =
-                    if (cycleCounter % 3 == 0) {
+                    if ((!hasMode22VoltReg && cycleCounter % 4 == 0) || cycleCounter % 15 == 0) {
                       DtcHexDecoder.parseAdapterVoltage(transport.sendCommand("ATRV", pollTimeoutMs))
                     } else {
                       null
@@ -647,6 +701,10 @@ class ElmSessionManager(
                       }
                     }
                   }
+                  val elapsedMs = (System.currentTimeMillis() - cycleStartMs).coerceAtLeast(40L)
+                  val instHz = 1000.0 / elapsedMs
+                  smoothedPollRateHz = smoothedPollRateHz?.let { it * 0.65 + instHz * 0.35 } ?: instHz
+
                   val effectiveVolt = atrvVolt ?: parsed?.batteryVoltageV
                   val m22Pids =
                     if (consultPollFlavor == ConsultPollFlavor.CONSULT_MODE22) activeMode22SupportedPids()
@@ -658,6 +716,8 @@ class ElmSessionManager(
                       supportedPids = if (m22Pids.isNotEmpty()) prev.supportedPids + m22Pids else prev.supportedPids,
                       extraMetrics = if (consultPollFlavor == ConsultPollFlavor.CONSULT_MODE22) activeExtraMetrics.toMap() else prev.extraMetrics,
                       service22Summary = activeMode22DiscoveredSummary ?: prev.service22Summary,
+                      ecuPartNumber = activeEcuPartNumber ?: prev.ecuPartNumber,
+                      pollRateHz = if (parsed != null) smoothedPollRateHz else prev.pollRateHz,
                       connectionStatus = if (parsed != null) ConnectionStatus.ECU_CONNECTED else prev.connectionStatus,
                       lastError =
                         when {
@@ -688,6 +748,27 @@ class ElmSessionManager(
 
                 for (pid in pidsToPoll) {
                   if (!isActive || !transport.isConnected()) break
+                  if (pid == ObdPid.O2_B1S1 && supported.isNotEmpty() && 0x14 !in supported && 0x24 in supported) {
+                    val raw24 = transport.sendCommand("0124", pollTimeoutMs)
+                    val wb = DtcHexDecoder.parseO2Wideband24(raw24)
+                    if (wb != null) {
+                      val (lambda, voltV) = wb
+                      updatedSamples[ObdPid.O2_B1S1] = PidSample(voltV, System.currentTimeMillis())
+                      activeExtraMetrics["O2_B1S1_LAMBDA"] =
+                        ConsultExtraSensor(
+                          key = "O2_B1S1_LAMBDA",
+                          cidHex = "0124",
+                          label = "O2 B1S1 Lambda (Wideband)",
+                          formattedValue = String.format(Locale.US, "%.2f λ (%.2f V)", lambda, voltV),
+                          rawHex = raw24,
+                          numericValue = lambda,
+                        )
+                      anyEcuResponse = true
+                    } else if (cycleCounter == 0 && debugFirstFailure.size < 3) {
+                      debugFirstFailure.add("0124->${raw24.ifBlank { "(kosong)" }}")
+                    }
+                    continue
+                  }
                   val raw = transport.sendCommand(pid.pidHex, pollTimeoutMs)
                   val value = DtcHexDecoder.parsePidValue(pid, raw)
                   if (value != null) {
@@ -704,8 +785,12 @@ class ElmSessionManager(
 
                 consecutiveEmptyCycles = if (anyEcuResponse) 0 else consecutiveEmptyCycles + 1
 
-                val atrvRaw = transport.sendCommand("ATRV", pollTimeoutMs)
-                val atrvVolt = DtcHexDecoder.parseAdapterVoltage(atrvRaw)
+                val atrvVolt =
+                  if (cycleCounter % 6 == 0 || !anyEcuResponse) {
+                    DtcHexDecoder.parseAdapterVoltage(transport.sendCommand("ATRV", pollTimeoutMs))
+                  } else {
+                    null
+                  }
 
                 val shouldTryAutoConsultFallback =
                   !anyEcuResponse &&
@@ -750,7 +835,7 @@ class ElmSessionManager(
                       consecutiveEmptyCycles = 0
                       switchedToConsultThisCycle = true
                       val sampleNow = System.currentTimeMillis()
-                      val m22Live = pollMode22SamplesLocked(transport, pollTimeoutMs.coerceAtLeast(3500L), updatedSamples, cycleCounter = 0)
+                      val m22Live = pollMode22SamplesLocked(transport, pollTimeoutMs.coerceAtLeast(2200L), updatedSamples, cycleCounter = 0)
                       val fallbackVolt = atrvVolt ?: m22Live?.batteryVoltageV
                       val m22Pids = activeMode22SupportedPids()
                       _telemetry.update { prev ->
@@ -760,6 +845,7 @@ class ElmSessionManager(
                           supportedPids = if (m22Pids.isNotEmpty()) prev.supportedPids + m22Pids else prev.supportedPids,
                           extraMetrics = activeExtraMetrics.toMap(),
                           service22Summary = activeMode22DiscoveredSummary,
+                          ecuPartNumber = activeEcuPartNumber ?: prev.ecuPartNumber,
                           protocolDesc = "$activeConsultStrategyLabel [Auto]",
                           connectionStatus = ConnectionStatus.ECU_CONNECTED,
                           lastError = null,
@@ -767,7 +853,7 @@ class ElmSessionManager(
                       }
                       appendLog("AUTO FALLBACK BERHASIL: Sensor live aktif melalui Nissan CONSULT-II (Service 22).")
                     } else {
-                      val raw21 = runRawLocked(transport, "21 01", pollTimeoutMs.coerceAtLeast(3500L))
+                      val raw21 = runRawLocked(transport, "21 01", pollTimeoutMs.coerceAtLeast(2500L))
                       val consultLive = NissanConsultKLineParser.parseLiveData2101(raw21)
                       if (consultLive != null) {
                         consultPollFlavor = ConsultPollFlavor.CONSULT_2101
@@ -812,12 +898,17 @@ class ElmSessionManager(
 
                 if (!switchedToConsultThisCycle) {
                   val readiness =
-                    if (cycleCounter % 5 == 0) {
+                    if (cycleCounter % 10 == 0) {
                       val rRaw = transport.sendCommand("0101", pollTimeoutMs)
                       DtcHexDecoder.parseReadiness(rRaw)
                     } else {
                       null
                     }
+                  val elapsedMs = (System.currentTimeMillis() - cycleStartMs).coerceAtLeast(40L)
+                  val instHz = 1000.0 / elapsedMs
+                  if (anyEcuResponse) {
+                    smoothedPollRateHz = smoothedPollRateHz?.let { it * 0.65 + instHz * 0.35 } ?: instHz
+                  }
 
                   _telemetry.update { prev ->
                     prev.copy(
@@ -826,6 +917,8 @@ class ElmSessionManager(
                       milOn = readiness?.milOn ?: prev.milOn,
                       ecuDtcCount = readiness?.dtcCount ?: prev.ecuDtcCount,
                       readinessSummary = readiness?.summary ?: prev.readinessSummary,
+                      extraMetrics = if (activeExtraMetrics.isNotEmpty()) activeExtraMetrics.toMap() else prev.extraMetrics,
+                      pollRateHz = if (anyEcuResponse) smoothedPollRateHz else prev.pollRateHz,
                       connectionStatus = if (anyEcuResponse) ConnectionStatus.ECU_CONNECTED else prev.connectionStatus,
                       lastError =
                         when {
@@ -853,7 +946,7 @@ class ElmSessionManager(
             break
           }
           cycleCounter++
-          delay(120L)
+          delay(20L)
         }
       }
   }
@@ -944,48 +1037,50 @@ class ElmSessionManager(
 
   suspend fun scanDtc(): Result<DtcScanResult> {
     val transport = activeTransport ?: return Result.failure(IllegalStateException("Adaptor belum terhubung."))
+    pollingJob?.cancel()
     return try {
       commandMutex.withLock {
-        if (isUsingConsultPolling) {
+        if (isUsingConsultPolling || consultPollFlavor == ConsultPollFlavor.KWP_8110FC_MODE01) {
           if (!isConsultSessionActive || currentConsultModule != NissanConsultModule.ECM) {
             initConsultModuleLocked(transport, NissanConsultModule.ECM)
             isConsultSessionActive = true
             currentConsultModule = NissanConsultModule.ECM
           }
           val dtcAttemptLogs = mutableListOf<String>()
-          val (svcCmd, rawDtc, parsedDtc) = readKwpDtcFallbackLocked(transport, NissanConsultModule.ECM, dtcAttemptLogs)
-          if (parsedDtc == null) {
+          val fallback = readKwpDtcFallbackLocked(transport, NissanConsultModule.ECM, dtcAttemptLogs)
+          if (fallback.parsed == null) {
             val summary =
               dtcAttemptLogs
+                .takeLast(6)
                 .joinToString(" | ") { entry ->
                   entry.replace("\n", " -> ").replace(" [ECM]", "").trim()
                 }
             val errMsg =
-              if (summary.isNotBlank()) "ECM menolak perintah DTC ($summary)"
-              else DtcHexDecoder.cleanErrorOrNull(rawDtc) ?: "ECM tidak mengembalikan respons DTC ($rawDtc)"
+              if (summary.isNotBlank()) "ECM tidak mengembalikan DTC ($summary)"
+              else DtcHexDecoder.cleanErrorOrNull(fallback.raw) ?: "ECM tidak mengembalikan respons DTC (${fallback.raw})"
             return Result.failure(IllegalStateException(errMsg))
           }
-          val stored = parsedDtc.second.map { it.first }
+          val stored = fallback.parsed.second.map { it.first }
           val readiness =
-            ReadinessInfo(
+            fallback.readiness ?: ReadinessInfo(
               milOn = stored.isNotEmpty(),
               dtcCount = stored.size,
-              summary = "Nissan CONSULT-II ECM ($svcCmd)",
+              summary = "Nissan CONSULT-II ECM (${fallback.cmd})",
             )
           _telemetry.update {
             it.copy(
               milOn = readiness.milOn,
-              ecuDtcCount = stored.size,
+              ecuDtcCount = readiness.dtcCount,
               readinessSummary = readiness.summary,
             )
           }
           return Result.success(
             DtcScanResult(
               storedCodes = stored,
-              pendingCodes = emptyList(),
+              pendingCodes = fallback.pendingCodes,
               readiness = readiness,
               distanceSinceClearKm = null,
-              rawResponse = "$svcCmd [ECM 81 10 FC]:\n$rawDtc",
+              rawResponse = "${fallback.cmd}:\n${fallback.raw}",
             ),
           )
         }
@@ -994,6 +1089,43 @@ class ElmSessionManager(
         val raw0131 = transport.sendCommand("0131", currentConfig.timeoutMs.coerceAtLeast(2500L))
         val raw03 = transport.sendCommand("03", currentConfig.timeoutMs.coerceAtLeast(3500L))
         val raw07 = transport.sendCommand("07", currentConfig.timeoutMs.coerceAtLeast(3500L))
+
+        val bytes03 = DtcHexDecoder.extractHexBytes(raw03)
+        val bytes07 = DtcHexDecoder.extractHexBytes(raw07)
+        val hasValidObdDtcReply = bytes03.contains(0x43) || bytes07.contains(0x47)
+
+        if (!hasValidObdDtcReply) {
+          val dtcAttemptLogs = mutableListOf("> 03 [Mode 01]\n$raw03", "> 07 [Mode 01]\n$raw07")
+          val fallback = readKwpDtcFallbackLocked(transport, NissanConsultModule.ECM, dtcAttemptLogs)
+          if (fallback.parsed == null) {
+            val summary =
+              dtcAttemptLogs.takeLast(6).joinToString(" | ") { it.replace("\n", " -> ").trim() }
+            return Result.failure(IllegalStateException("ECM tidak mengembalikan respons DTC ($summary)"))
+          }
+          val stored = fallback.parsed.second.map { it.first }
+          val readiness =
+            fallback.readiness ?: DtcHexDecoder.parseReadiness(raw0101) ?: ReadinessInfo(
+              milOn = stored.isNotEmpty(),
+              dtcCount = stored.size,
+              summary = "Fallback ${fallback.cmd}",
+            )
+          _telemetry.update {
+            it.copy(
+              milOn = readiness.milOn,
+              ecuDtcCount = readiness.dtcCount,
+              readinessSummary = readiness.summary,
+            )
+          }
+          return Result.success(
+            DtcScanResult(
+              storedCodes = stored,
+              pendingCodes = fallback.pendingCodes,
+              readiness = readiness,
+              distanceSinceClearKm = DtcHexDecoder.parsePidValue(ObdPid.DIST_SINCE_CLEAR, raw0131),
+              rawResponse = "03 (Mode01): $raw03\n${fallback.cmd}: ${fallback.raw}",
+            ),
+          )
+        }
 
         val readiness = DtcHexDecoder.parseReadiness(raw0101)
         val dist = DtcHexDecoder.parsePidValue(ObdPid.DIST_SINCE_CLEAR, raw0131)
@@ -1022,6 +1154,10 @@ class ElmSessionManager(
     } catch (e: Exception) {
       if (e is CancellationException) throw e
       Result.failure(e)
+    } finally {
+      if (isForegrounded && transport.isConnected() && pollingJob?.isActive != true) {
+        startPollingLoop()
+      }
     }
   }
 
@@ -1242,6 +1378,7 @@ class ElmSessionManager(
             parsed.stftPct?.let { updated[ObdPid.STFT] = PidSample(it, sampleNow) }
             parsed.ltftPct?.let { updated[ObdPid.LTFT] = PidSample(it, sampleNow) }
             parsed.o2B1S1V?.let { updated[ObdPid.O2_B1S1] = PidSample(it, sampleNow) }
+            parsed.ignitionTimingDeg?.let { updated[ObdPid.IGNITION_TIMING] = PidSample(it, sampleNow) }
             parsed.mapKpa?.let { updated[ObdPid.MAP] = PidSample(it, sampleNow) }
             prev.copy(
               samples = pruneStale(updated, sampleNow),
@@ -1302,16 +1439,20 @@ class ElmSessionManager(
           isConsultSessionActive = true
           currentConsultModule = module
         }
-        val (svcCmd, raw, parsed) = readKwpDtcFallbackLocked(transport, module, log)
-        if (parsed == null) {
-          val errMsg = DtcHexDecoder.cleanErrorOrNull(raw) ?: "ECU ${module.shortLabel} tidak mengembalikan respons DTC ($raw)"
+        val fallback = readKwpDtcFallbackLocked(transport, module, log)
+        if (fallback.parsed == null) {
+          val summary =
+            log.takeLast(5).joinToString(" | ") { it.replace("\n", " -> ").trim() }
+          val errMsg =
+            if (summary.isNotBlank()) "ECU ${module.shortLabel} tidak merespons DTC ($summary)"
+            else DtcHexDecoder.cleanErrorOrNull(fallback.raw) ?: "ECU ${module.shortLabel} tidak mengembalikan respons DTC (${fallback.raw})"
           return Result.failure(IllegalStateException(errMsg))
         }
         Result.success(
           ConsultDtcReadResult(
             module = module,
-            rawHex = "$svcCmd: $raw",
-            decodedCodes = parsed.second,
+            rawHex = "${fallback.cmd}: ${fallback.raw}",
+            decodedCodes = fallback.parsed.second,
             rawLog = log,
           ),
         )
@@ -1625,13 +1766,13 @@ class ElmSessionManager(
     log: MutableList<String>,
     initial1101Bytes: List<Int>,
   ) {
-    val probeTimeout = timeoutMs.coerceIn(1800L, 2600L)
+    val probeTimeout = timeoutMs.coerceIn(1400L, 2200L)
     val rawPositive = linkedMapOf<Int, Pair<String, List<Int>>>()
     // 11 01 was already confirmed by the caller
     rawPositive[0x1101] = "22 11 01 04 01" to initial1101Bytes
 
-    // Temporarily speed up ELM327 K-Line NO DATA turnaround during CID discovery, then restore ATST 64
-    runRawLocked(transport, "ATST 20", probeTimeout)
+    // Use ultra-fast ELM327 timeout during CID discovery, then restore ATST 28 for live polling
+    runRawLocked(transport, "ATST 18", probeTimeout)
     try {
       suspend fun probeCid(idHi: Int, idLo: Int, suffix: String = "04 01"): Int {
         val cmd =
@@ -1671,7 +1812,7 @@ class ElmSessionManager(
       // 2. Auto-detect suffix format for 11xx (after 11 01) and 12xx (`04 01` vs `04 02` vs `01 01` vs no suffix)
       var suffix11 = "04 01"
       if (probeCid(0x11, 0x02, "04 01") <= 0) {
-        for (alt in listOf("01 01", "")) {
+        for (alt in listOf("04 02", "01 01", "")) {
           if (probeCid(0x11, 0x02, alt) > 0) {
             suffix11 = alt
             break
@@ -1689,39 +1830,47 @@ class ElmSessionManager(
         }
       }
 
-      // 3. Sweep 0x1103..0x113F (resetting timeout counter independently!)
+      // 3. Sweep 0x1103..0x115F (EconTool primary 1-byte sensor bank)
       var timeouts11 = 0
-      for (lo in 0x03..0x3F) {
-        if (timeouts11 >= 8) break
+      for (lo in 0x03..0x5F) {
+        if (timeouts11 >= 10) break
         val res = probeCid(0x11, lo, suffix11)
         timeouts11 = if (res < 0) timeouts11 + 1 else 0
       }
 
-      // 4. Sweep 0x1202..0x1228 (independently reset counter)
+      // 4. Sweep 0x1202..0x123F (EconTool 2-byte / high-res bank: MAF, Fuel, TPS, APP, A/F Alpha)
       var timeouts12 = 0
-      for (lo in 0x02..0x28) {
-        if (timeouts12 >= 8) break
+      for (lo in 0x02..0x3F) {
+        if (timeouts12 >= 10) break
         val res = probeCid(0x12, lo, suffix12)
         timeouts12 = if (res < 0) timeouts12 + 1 else 0
       }
 
-      // 5. Sweep 0x1301..0x1310 (digital switches/status flags)
+      // 5. Sweep 0x1301..0x1318 (EconTool digital switches / bitflags bank)
       var timeouts13 = 0
-      for (lo in 0x01..0x10) {
-        if (timeouts13 >= 4) break
+      for (lo in 0x01..0x18) {
+        if (timeouts13 >= 5) break
         val res = probeCid(0x13, lo, suffix11)
         timeouts13 = if (res < 0) timeouts13 + 1 else 0
       }
 
-      // 6. Sweep 0x1401..0x1418 (extended Nissan sensors)
+      // 6. Sweep 0x1401..0x1420 (extended Nissan sensors)
       var timeouts14 = 0
-      for (lo in 0x01..0x18) {
+      for (lo in 0x01..0x20) {
         if (timeouts14 >= 5) break
         val res = probeCid(0x14, lo, suffix11)
         timeouts14 = if (res < 0) timeouts14 + 1 else 0
       }
+
+      // 7. Sweep 0x1501..0x1510 (auxiliary VTC / evap / target idle registers)
+      var timeouts15 = 0
+      for (lo in 0x01..0x10) {
+        if (timeouts15 >= 3) break
+        val res = probeCid(0x15, lo, suffix11)
+        timeouts15 = if (res < 0) timeouts15 + 1 else 0
+      }
     } finally {
-      runRawLocked(transport, "ATST 64", probeTimeout)
+      runRawLocked(transport, "ATST 28", probeTimeout)
     }
 
     val regs = mutableListOf<Mode22Register>()
@@ -1736,11 +1885,20 @@ class ElmSessionManager(
       regs.add(Mode22Register(entry.first, idHi, idLo, kind, pid, isPrimary))
     }
 
-    // Core Nissan CIDs (confirmed on Grand Livina L10)
-    addReg(0x11, 0x01, "ECT", ObdPid.COOLANT, isPrimary = true)
+    // Tier 0 Fast Live Gauges (max 4): RPM, SPEED, MAF, THROTTLE
     addReg(0x12, 0x01, "RPM", ObdPid.RPM, isPrimary = true)
     addReg(0x11, 0x02, "SPEED", ObdPid.SPEED, isPrimary = true)
-    addReg(0x11, 0x03, "BATTERY", ObdPid.ECU_VOLTAGE, isPrimary = true)
+    addReg(0x12, 0x02, "MAF", ObdPid.MAF, isPrimary = true)
+
+    val tpsCand = listOf(0x1205, 0x110B, 0x110E, 0x110D, 0x1206).firstOrNull { rawPositive.containsKey(it) }
+    if (tpsCand != null) {
+      addReg(tpsCand ushr 8, tpsCand and 0xFF, "THROTTLE", ObdPid.THROTTLE, isPrimary = true)
+    }
+
+    // Core slow-changing gauges (promote ECT if fewer than 3 primary gauges)
+    val promoteEct = regs.count { it.isPrimary } < 3
+    addReg(0x11, 0x01, "ECT", ObdPid.COOLANT, isPrimary = promoteEct)
+    addReg(0x11, 0x03, "BATTERY", ObdPid.ECU_VOLTAGE, isPrimary = false)
 
     // Wrapped SAE PIDs if ECU answered 22 F4 xx / 22 01 xx
     val f4Key = rawPositive.keys.firstOrNull { (it ushr 8) == 0xF4 || (it ushr 8) == 0x01 }
@@ -1749,21 +1907,22 @@ class ElmSessionManager(
       val sKind = if (wrappedPrefixHi == 0xF4) "SAE_F4" else "SAE_01"
       addReg(wrappedPrefixHi, 0x0C, sKind, ObdPid.RPM, isPrimary = true)
       addReg(wrappedPrefixHi, 0x0D, sKind, ObdPid.SPEED, isPrimary = true)
-      addReg(wrappedPrefixHi, 0x05, sKind, ObdPid.COOLANT, isPrimary = true)
-      addReg(wrappedPrefixHi, 0x04, sKind, ObdPid.ENGINE_LOAD, isPrimary = true)
       addReg(wrappedPrefixHi, 0x11, sKind, ObdPid.THROTTLE, isPrimary = true)
       addReg(wrappedPrefixHi, 0x10, sKind, ObdPid.MAF, isPrimary = true)
+      addReg(wrappedPrefixHi, 0x05, sKind, ObdPid.COOLANT, isPrimary = false)
+      addReg(wrappedPrefixHi, 0x04, sKind, ObdPid.ENGINE_LOAD, isPrimary = false)
       addReg(wrappedPrefixHi, 0x0F, sKind, ObdPid.IAT, isPrimary = false)
       addReg(wrappedPrefixHi, 0x0B, sKind, ObdPid.MAP, isPrimary = false)
       addReg(wrappedPrefixHi, 0x06, sKind, ObdPid.STFT, isPrimary = false)
       addReg(wrappedPrefixHi, 0x07, sKind, ObdPid.LTFT, isPrimary = false)
       addReg(wrappedPrefixHi, 0x14, sKind, ObdPid.O2_B1S1, isPrimary = false)
+      addReg(wrappedPrefixHi, 0x0E, sKind, ObdPid.IGNITION_TIMING, isPrimary = false)
       addReg(wrappedPrefixHi, 0x0A, sKind, ObdPid.FUEL_PRESSURE, isPrimary = false)
       addReg(wrappedPrefixHi, 0x42, sKind, ObdPid.ECU_VOLTAGE, isPrimary = false)
     }
 
     // Ignition Timing (11 04) & IACV-AAC Valve (11 05) — do NOT steal 11 04 for IAT
-    addReg(0x11, 0x04, "TIMING", null, isPrimary = false)
+    addReg(0x11, 0x04, "TIMING", ObdPid.IGNITION_TIMING, isPrimary = false)
     addReg(0x11, 0x05, "IACV", null, isPrimary = false)
 
     // IAT: prefer 11 06 (INT/A TEMP SE) -> 11 07 -> 11 11 -> 11 12 -> 11 21
@@ -1776,9 +1935,6 @@ class ElmSessionManager(
       addReg(iatCand ushr 8, iatCand and 0xFF, "IAT", ObdPid.IAT, isPrimary = false)
     }
 
-    // MAF: 12 02 (MAS A/F SE-B1)
-    addReg(0x12, 0x02, "MAF", ObdPid.MAF, isPrimary = true)
-
     // Base Fuel Schedule (12 03) & Injector Pulse Width (12 04)
     val hasPrimaryLoadCid = rawPositive.containsKey(0x110C) || rawPositive.containsKey(0x111A)
     if (hasPrimaryLoadCid) {
@@ -1786,16 +1942,10 @@ class ElmSessionManager(
       addReg(0x12, 0x04, "INJ_PULSE", null, isPrimary = false)
     }
 
-    // Throttle: 12 05 (TPS1 2-byte) -> 11 0B -> 11 0E -> 11 0D -> 12 06
-    val tpsCand = listOf(0x1205, 0x110B, 0x110E, 0x110D, 0x1206).firstOrNull { rawPositive.containsKey(it) }
-    if (tpsCand != null) {
-      addReg(tpsCand ushr 8, tpsCand and 0xFF, "THROTTLE", ObdPid.THROTTLE, isPrimary = true)
-    }
-
     // Engine Load: 11 0C (CAL/LD VALUE) -> 11 1A -> 12 03 -> 12 04
-    val loadCand = listOf(0x110C, 0x111A, 0x1203, 0x1204).firstOrNull { rawPositive.containsKey(it) }
+    val loadCand = listOf(0x110C, 0x111A, 0x1203, 0x1204).firstOrNull { rawPositive.containsKey(it) && !assignedKeys.contains(it) }
     if (loadCand != null) {
-      addReg(loadCand ushr 8, loadCand and 0xFF, "LOAD", ObdPid.ENGINE_LOAD, isPrimary = true)
+      addReg(loadCand ushr 8, loadCand and 0xFF, "LOAD", ObdPid.ENGINE_LOAD, isPrimary = false)
     }
     if (!hasPrimaryLoadCid) {
       if (!assignedKeys.contains(0x1203)) addReg(0x12, 0x03, "BASE_FUEL", null, isPrimary = false)
@@ -1803,7 +1953,7 @@ class ElmSessionManager(
     }
 
     // O2 B1S1: 11 08 -> 12 07
-    val o2Cand = listOf(0x1108, 0x1207).firstOrNull { rawPositive.containsKey(it) }
+    val o2Cand = listOf(0x1108, 0x1207).firstOrNull { rawPositive.containsKey(it) && !assignedKeys.contains(it) }
     if (o2Cand != null) {
       addReg(o2Cand ushr 8, o2Cand and 0xFF, "O2", ObdPid.O2_B1S1, isPrimary = false)
     }
@@ -1826,10 +1976,22 @@ class ElmSessionManager(
       }
     }
 
-    // MAP: 11 0F -> 11 10 -> 12 0B
+    // EconTool Nissan duty & voltage channels if unassigned
+    if (!assignedKeys.contains(0x110D)) addReg(0x11, 0x0D, "PURGE_CV", null, isPrimary = false)
     val mapCand = listOf(0x110F, 0x1110, 0x120B).firstOrNull { rawPositive.containsKey(it) && !assignedKeys.contains(it) }
     if (mapCand != null) {
       addReg(mapCand ushr 8, mapCand and 0xFF, "MAP", ObdPid.MAP, isPrimary = false)
+    }
+    if (!assignedKeys.contains(0x1110)) addReg(0x11, 0x10, "ALT_DUTY", null, isPrimary = false)
+    if (!assignedKeys.contains(0x1206)) addReg(0x12, 0x06, "TPS2_VOLT", null, isPrimary = false)
+    if (!assignedKeys.contains(0x1207)) addReg(0x12, 0x07, "APP1_VOLT", null, isPrimary = false)
+    if (!assignedKeys.contains(0x1208)) addReg(0x12, 0x08, "APP2_VOLT", null, isPrimary = false)
+
+    // Digital switches / status bitmasks (0x1301..0x1318)
+    for (key in rawPositive.keys) {
+      if ((key ushr 8) == 0x13 && !assignedKeys.contains(key)) {
+        addReg(key ushr 8, key and 0xFF, "SWITCH_13", null, isPrimary = false)
+      }
     }
 
     // Register ALL remaining positive 62 xx yy CIDs so ZERO responding ECU sensors are ever dropped
@@ -1839,8 +2001,19 @@ class ElmSessionManager(
       }
     }
 
-    val r1A80 = runRawLocked(transport, "1A 80", probeTimeout)
-    log.add("> 1A 80\n$r1A80")
+    // Query EconTool ECU Identification (1A 81 / 1A 90 / 1A 91 / 1A 80 / 1A 87)
+    var foundEcuId: String? = null
+    for (localId in listOf(0x81, 0x90, 0x91, 0x80, 0x87)) {
+      val cmd1A = String.format(Locale.US, "1A %02X", localId)
+      val r1A = runRawLocked(transport, cmd1A, probeTimeout)
+      log.add("> $cmd1A\n$r1A")
+      val parsedId = NissanConsultKLineParser.parseEcuId1A(r1A, localId)
+      if (!parsedId.isNullOrBlank()) {
+        foundEcuId = parsedId
+        break
+      }
+    }
+    activeEcuPartNumber = foundEcuId
 
     val cidSummary =
       rawPositive.entries.joinToString(", ") { (key, pair) ->
@@ -1849,8 +2022,68 @@ class ElmSessionManager(
       }
     activeMode22DiscoveredSummary = cidSummary
     activeMode22Regs = regs
-    appendLog("SERVICE 22 CID TERDETEKSI (${rawPositive.size}): $cidSummary")
+    secondaryRegCursor = 0
+    appendLog("ECU PART (1A): ${foundEcuId ?: "Tidak tersedia"} | SERVICE 22 CID (${rawPositive.size}): $cidSummary")
     appendLog("SERVICE 22 AKTIF (${regs.size}): ${regs.joinToString { "${it.kind}[${String.format(Locale.US, "%02X%02X", it.idHi, it.idLo)}]" }}")
+  }
+
+  /**
+   * Public user-triggered sweep of all Nissan Service 22 sensors & 1A ECU IDs.
+   */
+  suspend fun rescanNissanSensors(): Result<Int> {
+    val transport = activeTransport ?: return Result.failure(IllegalStateException("Adaptor ELM327 belum terhubung."))
+    pollingJob?.cancel()
+    return try {
+      var discoveredCount = 0
+      commandMutex.withLock {
+        val log = mutableListOf<String>()
+        if (!isConsultSessionActive || currentConsultModule != NissanConsultModule.ECM) {
+          log.addAll(initConsultModuleLocked(transport, NissanConsultModule.ECM))
+          isConsultSessionActive = true
+          currentConsultModule = NissanConsultModule.ECM
+        }
+        val tMs = currentConfig.timeoutMs.coerceAtLeast(2500L)
+        if (consultPollFlavor == ConsultPollFlavor.CONSULT_MODE22 || currentConfig.protocol == ElmProtocol.NISSAN_CONSULT_II) {
+          val r221101 = runRawLocked(transport, "22 11 01 04 01", tMs)
+          val bytes1101 = NissanConsultKLineParser.parseMode22Bytes(r221101, 0x11, 0x01)
+          if (bytes1101 != null) {
+            activeExtraMetrics.clear()
+            discoverMode22RegistersLocked(transport, tMs, log, bytes1101)
+            consultPollFlavor = ConsultPollFlavor.CONSULT_MODE22
+            val polled = _telemetry.value.samples.toMutableMap()
+            pollMode22SamplesLocked(transport, tMs, polled, cycleCounter = 0)
+            val now = System.currentTimeMillis()
+            val m22Pids = activeMode22SupportedPids()
+            discoveredCount = activeMode22Regs.size
+            _telemetry.update { prev ->
+              prev.copy(
+                samples = pruneStale(polled, now),
+                supportedPids = prev.supportedPids + m22Pids,
+                extraMetrics = activeExtraMetrics.toMap(),
+                service22Summary = activeMode22DiscoveredSummary ?: prev.service22Summary,
+                ecuPartNumber = activeEcuPartNumber ?: prev.ecuPartNumber,
+                connectionStatus = ConnectionStatus.ECU_CONNECTED,
+                lastError = null,
+              )
+            }
+          } else {
+            return Result.failure(IllegalStateException("ECU tidak merespons Service 22 11 01 ($r221101)."))
+          }
+        } else {
+          return Result.failure(IllegalStateException("Pemindaian Service 22 membutuhkan sesi Nissan CONSULT-II aktif."))
+        }
+      }
+      if (isForegrounded && transport.isConnected()) {
+        startPollingLoop()
+      }
+      Result.success(discoveredCount)
+    } catch (e: Exception) {
+      if (e is CancellationException) throw e
+      if (isForegrounded && transport.isConnected()) {
+        startPollingLoop()
+      }
+      Result.failure(e)
+    }
   }
 
   private suspend fun pollMode22SamplesLocked(
@@ -1863,15 +2096,41 @@ class ElmSessionManager(
       activeMode22Regs.ifEmpty {
         listOf(Mode22Register("22 11 01 04 01", 0x11, 0x01, "ECT", ObdPid.COOLANT, isPrimary = true))
       }
-    val secondaryRegs = allRegs.filter { !it.isPrimary }
+    val priorityPids = priorityDashboardGauges.mapNotNull { it.linkedPid }.toSet()
+    val priorityExtraKinds =
+      priorityDashboardGauges
+        .mapNotNull { g ->
+          when (g) {
+            DashboardGaugeId.IGN_TIMING -> "TIMING"
+            DashboardGaugeId.IACV -> "IACV"
+            DashboardGaugeId.INJ_PULSE -> "INJ_PULSE"
+            DashboardGaugeId.BASE_FUEL -> "BASE_FUEL"
+            DashboardGaugeId.TPS1_VOLT -> "THROTTLE"
+            DashboardGaugeId.MAF_VOLT -> "MAF"
+            DashboardGaugeId.APP1_VOLT -> "APP1_VOLT"
+            DashboardGaugeId.ALT_DUTY -> "ALT_DUTY"
+            DashboardGaugeId.PURGE_CV -> "PURGE_CV"
+            else -> null
+          }
+        }.toSet()
+    val primaryRegs =
+      allRegs.filter {
+        it.isPrimary ||
+          (it.obdPid != null && it.obdPid in priorityPids) ||
+          it.kind in priorityExtraKinds
+      }
+    val secondaryRegs = allRegs.filter { it !in primaryRegs }
     val regsToPoll =
-      if (cycleCounter == 0 || allRegs.size <= 7 || secondaryRegs.size <= 2) {
+      if (cycleCounter == 0 || secondaryRegs.isEmpty()) {
         allRegs
       } else {
-        val half = (secondaryRegs.size + 1) / 2
-        val activeSecondary =
-          if (cycleCounter % 2 == 0) secondaryRegs.take(half) else secondaryRegs.drop(half)
-        allRegs.filter { it.isPrimary } + activeSecondary
+        val rot = mutableListOf<Mode22Register>()
+        val takeCount = minOf(2, secondaryRegs.size)
+        for (k in 0 until takeCount) {
+          rot.add(secondaryRegs[(secondaryRegCursor + k) % secondaryRegs.size])
+        }
+        secondaryRegCursor = (secondaryRegCursor + takeCount) % secondaryRegs.size
+        primaryRegs + rot
       }
 
     var ect: Double? = updatedSamples[ObdPid.COOLANT]?.value
@@ -1942,8 +2201,9 @@ class ElmSessionManager(
         "TIMING" -> {
           NissanConsultKLineParser.parseMode22IgnitionTiming(raw, reg.idHi, reg.idLo)?.let {
             timingDeg = it
+            updatedSamples[ObdPid.IGNITION_TIMING] = PidSample(it, now)
             activeExtraMetrics["IGN_TIMING"] =
-              ConsultExtraSensor("IGN_TIMING", cidHex, "Timing Pengapian", String.format(Locale.US, "%.0f° BTDC", it), raw)
+              ConsultExtraSensor("IGN_TIMING", cidHex, "Timing Pengapian", String.format(Locale.US, "%.0f° BTDC", it), raw, it)
             anyParsedThisCycle = true
             rawList.add("${reg.cmd}->$raw")
           }
@@ -1952,7 +2212,7 @@ class ElmSessionManager(
           NissanConsultKLineParser.parseMode22Iacv(raw, reg.idHi, reg.idLo)?.let {
             iacvPct = it
             activeExtraMetrics["IACV_AAC"] =
-              ConsultExtraSensor("IACV_AAC", cidHex, "Katup Idle (IACV/AAC)", String.format(Locale.US, "%.1f %%", it), raw)
+              ConsultExtraSensor("IACV_AAC", cidHex, "Katup Idle (IACV/AAC)", String.format(Locale.US, "%.1f %%", it), raw, it)
             anyParsedThisCycle = true
             rawList.add("${reg.cmd}->$raw")
           }
@@ -1961,7 +2221,7 @@ class ElmSessionManager(
           NissanConsultKLineParser.parseMode22PulseMs(raw, reg.idHi, reg.idLo)?.let {
             baseFuelMs = it
             activeExtraMetrics["BASE_FUEL"] =
-              ConsultExtraSensor("BASE_FUEL", cidHex, "Base Fuel Schedule", String.format(Locale.US, "%.2f ms", it), raw)
+              ConsultExtraSensor("BASE_FUEL", cidHex, "Base Fuel Schedule", String.format(Locale.US, "%.2f ms", it), raw, it)
             anyParsedThisCycle = true
             rawList.add("${reg.cmd}->$raw")
           }
@@ -1970,7 +2230,7 @@ class ElmSessionManager(
           NissanConsultKLineParser.parseMode22PulseMs(raw, reg.idHi, reg.idLo)?.let {
             injPulseMs = it
             activeExtraMetrics["INJ_PULSE"] =
-              ConsultExtraSensor("INJ_PULSE", cidHex, "Injector Pulse B1", String.format(Locale.US, "%.2f ms", it), raw)
+              ConsultExtraSensor("INJ_PULSE", cidHex, "Injector Pulse B1", String.format(Locale.US, "%.2f ms", it), raw, it)
             anyParsedThisCycle = true
             rawList.add("${reg.cmd}->$raw")
           }
@@ -1979,7 +2239,7 @@ class ElmSessionManager(
           NissanConsultKLineParser.parseMode22O2(raw, reg.idHi, reg.idLo)?.let {
             o2B1S2V = it
             activeExtraMetrics["O2_B1S2"] =
-              ConsultExtraSensor("O2_B1S2", cidHex, "Sensor O2 B1S2", String.format(Locale.US, "%.2f V", it), raw)
+              ConsultExtraSensor("O2_B1S2", cidHex, "Sensor O2 B1S2", String.format(Locale.US, "%.2f V", it), raw, it)
             anyParsedThisCycle = true
             rawList.add("${reg.cmd}->$raw")
           }
@@ -1991,11 +2251,68 @@ class ElmSessionManager(
             anyParsedThisCycle = true
             rawList.add("${reg.cmd}->$raw")
           }
+          NissanConsultKLineParser.parseMode22Voltage5mV(raw, reg.idHi, reg.idLo)?.let { v ->
+            activeExtraMetrics["TPS1_VOLT"] =
+              ConsultExtraSensor("TPS1_VOLT", cidHex, "Tegangan TPS 1", String.format(Locale.US, "%.2f V", v), raw, v)
+          }
         }
         "MAF" -> {
           NissanConsultKLineParser.parseMode22Maf(raw, reg.idHi, reg.idLo)?.let {
             maf = it
             updatedSamples[ObdPid.MAF] = PidSample(it, now)
+            anyParsedThisCycle = true
+            rawList.add("${reg.cmd}->$raw")
+          }
+          NissanConsultKLineParser.parseMode22Voltage5mV(raw, reg.idHi, reg.idLo)?.let { v ->
+            activeExtraMetrics["MAF_VOLT"] =
+              ConsultExtraSensor("MAF_VOLT", cidHex, "Tegangan MAF", String.format(Locale.US, "%.2f V", v), raw, v)
+          }
+        }
+        "PURGE_CV" -> {
+          NissanConsultKLineParser.parseMode22PercentHalf(raw, reg.idHi, reg.idLo)?.let { pct ->
+            activeExtraMetrics["PURGE_CV"] =
+              ConsultExtraSensor("PURGE_CV", cidHex, "Purge EVAP Valve", String.format(Locale.US, "%.1f %%", pct), raw, pct)
+            anyParsedThisCycle = true
+            rawList.add("${reg.cmd}->$raw")
+          }
+        }
+        "ALT_DUTY" -> {
+          NissanConsultKLineParser.parseMode22PercentHalf(raw, reg.idHi, reg.idLo)?.let { pct ->
+            activeExtraMetrics["ALT_DUTY"] =
+              ConsultExtraSensor("ALT_DUTY", cidHex, "Duty Alternator", String.format(Locale.US, "%.1f %%", pct), raw, pct)
+            anyParsedThisCycle = true
+            rawList.add("${reg.cmd}->$raw")
+          }
+        }
+        "TPS2_VOLT" -> {
+          NissanConsultKLineParser.parseMode22Voltage5mV(raw, reg.idHi, reg.idLo)?.let { v ->
+            activeExtraMetrics["TPS2_VOLT"] =
+              ConsultExtraSensor("TPS2_VOLT", cidHex, "Tegangan TPS 2", String.format(Locale.US, "%.2f V", v), raw, v)
+            anyParsedThisCycle = true
+            rawList.add("${reg.cmd}->$raw")
+          }
+        }
+        "APP1_VOLT" -> {
+          NissanConsultKLineParser.parseMode22Voltage5mV(raw, reg.idHi, reg.idLo)?.let { v ->
+            activeExtraMetrics["APP1_VOLT"] =
+              ConsultExtraSensor("APP1_VOLT", cidHex, "Pedal Gas (APP 1)", String.format(Locale.US, "%.2f V", v), raw, v)
+            anyParsedThisCycle = true
+            rawList.add("${reg.cmd}->$raw")
+          }
+        }
+        "APP2_VOLT" -> {
+          NissanConsultKLineParser.parseMode22Voltage5mV(raw, reg.idHi, reg.idLo)?.let { v ->
+            activeExtraMetrics["APP2_VOLT"] =
+              ConsultExtraSensor("APP2_VOLT", cidHex, "Pedal Gas (APP 2)", String.format(Locale.US, "%.2f V", v), raw, v)
+            anyParsedThisCycle = true
+            rawList.add("${reg.cmd}->$raw")
+          }
+        }
+        "SWITCH_13" -> {
+          NissanConsultKLineParser.parseMode22SwitchBitmask(raw, reg.idHi, reg.idLo)?.let { (hexStr, bitSummary) ->
+            val key = "SW_$cidHex"
+            activeExtraMetrics[key] =
+              ConsultExtraSensor(key, cidHex, "Switch Bitmask $cidHex", bitSummary, hexStr)
             anyParsedThisCycle = true
             rawList.add("${reg.cmd}->$raw")
           }
@@ -2067,6 +2384,7 @@ class ElmSessionManager(
                 ObdPid.STFT -> stft = valParsed
                 ObdPid.LTFT -> ltft = valParsed
                 ObdPid.O2_B1S1 -> o2 = valParsed
+                ObdPid.IGNITION_TIMING -> timingDeg = valParsed
                 ObdPid.MAP -> mapKpa = valParsed
                 else -> Unit
               }
@@ -2081,7 +2399,7 @@ class ElmSessionManager(
     }
     val rawCidMap =
       activeExtraMetrics.entries
-        .filter { it.key.startsWith("CID_") }
+        .filter { it.key.startsWith("CID_") || it.key.startsWith("SW_") }
         .associate { it.value.cidHex to it.value.formattedValue }
     return ConsultLiveData2101(
       rpm = rpm,
@@ -2104,6 +2422,7 @@ class ElmSessionManager(
       o2B1S2V = o2B1S2V,
       rawCidValues = rawCidMap,
       discoveredCidSummary = activeMode22DiscoveredSummary,
+      ecuPartNumber = activeEcuPartNumber,
     )
   }
 
@@ -2122,74 +2441,205 @@ class ElmSessionManager(
     return NissanConsultKLineParser.parseLiveData2101(raw21)?.speedKmh
   }
 
+  private data class KwpDtcFallbackResult(
+    val cmd: String,
+    val raw: String,
+    val parsed: Pair<Int, List<Pair<String, String>>>?,
+    val pendingCodes: List<String> = emptyList(),
+    val readiness: ReadinessInfo? = null,
+  )
+
   private suspend fun readKwpDtcFallbackLocked(
     transport: ElmTransport,
     module: NissanConsultModule,
     extraLog: MutableList<String>? = null,
-  ): Triple<String, String, Pair<Int, List<Pair<String, String>>>?> {
+  ): KwpDtcFallbackResult {
     val tMs = currentConfig.timeoutMs.coerceAtLeast(3500L)
-    val cmds =
-      if (module == NissanConsultModule.ECM) {
-        listOf(
-          "18 02 FF 00",
-          "18 00 FF 00",
-          "18 02 FF FF",
-          "18 00 FF FF",
-          "18 01 FF 00",
-          "18 02 00 00",
-          "18 00 00 00",
-          "18 02",
-          "18 00",
-          "13 FF 00",
-          "13 FF FF",
-          "13 00 00",
-          "13",
-          "17 02 FF 00",
-          "17 FF 00",
-          "17 FF FF",
-          "17 00 00",
-          "19 02 FF",
-          "19 02 08",
-          "19 0A",
-          "03",
-        )
-      } else {
-        listOf("18 02 FF 00", "18 00 FF 00", "18 02 FF FF", "18 00 00 00", "13 FF 00", "13", "17 FF 00", "17 FF FF")
-      }
-    var lastCmd = cmds.first()
+    var lastCmd = "18 00 FF 00"
     var lastRaw = ""
-    for (cmd in cmds) {
-      val raw = runRawLocked(transport, cmd, tMs)
-      extraLog?.add("> $cmd [${module.shortLabel}]\n$raw")
-      lastCmd = cmd
-      lastRaw = raw
-      val parsed = NissanConsultKLineParser.parseKwpDtcAnyResponse(raw)
-      if (parsed != null) {
-        return Triple(cmd, raw, parsed)
+    var needsConsultReinit = false
+
+    // Restore generous ELM327 P2 timeout (400 ms) so multi-frame DTC responses aren't truncated by ATST 28
+    runRawLocked(transport, "ATST 64", tMs)
+
+    suspend fun sendDtcCmd(cmd: String, tag: String): Pair<String, Pair<Int, List<Pair<String, String>>>?> {
+      delay(30L)
+      var raw = runRawLocked(transport, cmd, tMs)
+      extraLog?.add("> $cmd [$tag]\n$raw")
+      val bytes = DtcHexDecoder.extractHexBytes(raw)
+      if (bytes.size >= 3 && bytes[0] == 0x7F && (bytes[2] == 0x21 || bytes[2] == 0x78)) {
+        delay(260L)
+        raw = runRawLocked(transport, cmd, tMs)
+        extraLog?.add("> $cmd [$tag retry]\n$raw")
       }
+      lastCmd = "$cmd [$tag]"
+      lastRaw = raw
+      return raw to NissanConsultKLineParser.parseKwpDtcAnyResponse(raw)
     }
-    // Functional headers for ECM: standard ISO 14230-4 OBD-II (C1 33 F1) and KWP F1 (81 10 F1), then restore module header
-    if (module == NissanConsultModule.ECM) {
-      val altHeaders = listOf("C1 33 F1" to listOf("03", "07"), "81 ${module.ecuAddress} F1" to listOf("18 02 FF 00", "13 FF 00", "03"))
-      try {
-        for ((hdr, hdrCmds) in altHeaders) {
-          runRawLocked(transport, "ATSH $hdr", tMs)
-          for (cmd in hdrCmds) {
-            val raw = runRawLocked(transport, cmd, tMs)
-            extraLog?.add("> $cmd [$hdr]\n$raw")
-            lastCmd = "$cmd [$hdr]"
-            lastRaw = raw
-            val parsed = NissanConsultKLineParser.parseKwpDtcAnyResponse(raw)
-            if (parsed != null) {
-              return Triple(lastCmd, raw, parsed)
+
+    try {
+      // Phase 1: Physical KWP2000 DTC services on active module header (e.g. 81 10 FC)
+      val cmds =
+        if (module == NissanConsultModule.ECM) {
+          listOf(
+            "18 00 FF 00",
+            "18 02 FF 00",
+            "18 01 FF 00",
+            "18 03 FF 00",
+            "18 00 FF FF",
+            "18 02 FF FF",
+            "18 00 01 00",
+            "18 02 01 00",
+            "18 00 FF",
+            "18 02 FF",
+            "18 00",
+            "18 02",
+            "13 FF 00",
+            "13 01 00",
+            "13 FF FF",
+            "13 00 00",
+            "13",
+            "17 FF 00",
+            "17 02 FF 00",
+            "17 00 00",
+            "19 02 FF",
+            "03",
+          )
+        } else {
+          listOf("18 00 FF 00", "18 02 FF 00", "18 02 FF FF", "18 00 00 00", "13 FF 00", "13", "17 FF 00", "17 FF FF")
+        }
+
+      for (cmd in cmds) {
+        val (raw, parsed) = sendDtcCmd(cmd, module.shortLabel)
+        if (parsed != null) {
+          return KwpDtcFallbackResult(lastCmd, raw, parsed)
+        }
+      }
+
+      if (module == NissanConsultModule.ECM) {
+        // Phase 1b: Nissan ECUs may only allow 18/13 after switching session (10 81 default / 10 FA / 10 C0)
+        for (sess in listOf("10 FA", "10 81", "10 C0")) {
+          val rSess = runRawLocked(transport, sess, tMs)
+          extraLog?.add("> $sess [${module.shortLabel}]\n$rSess")
+          val sessBytes = DtcHexDecoder.extractHexBytes(rSess)
+          if (sessBytes.contains(0x50)) {
+            for (cmd in listOf("18 00 FF 00", "18 02 FF 00", "13 FF 00", "17 FF 00")) {
+              val (raw, parsed) = sendDtcCmd(cmd, "${module.shortLabel} $sess")
+              if (parsed != null) {
+                return KwpDtcFallbackResult(lastCmd, raw, parsed)
+              }
             }
           }
         }
-      } finally {
-        runRawLocked(transport, "ATSH ${module.headerHex}", tMs)
+
+        // Phase 2: Clean protocol/bus re-initialization for OBD-II Functional K-Line, ISO 9141, & CAN
+        // (Simply changing ATSH without ATPC + ATFI/ATSI causes KWP2000 ECUs to ignore C1 33 F1 / 81 10 F1 with NO DATA!)
+        data class FunctionalDtcAttempt(
+          val name: String,
+          val setupCmds: List<String>,
+          val dtcCmds: List<String>,
+          val readPendingAndReadiness: Boolean,
+        )
+
+        val funcAttempts =
+          listOf(
+            FunctionalDtcAttempt(
+              name = "KWP Fast C1 33 F1",
+              setupCmds = listOf("ATPC", "ATSP5", "ATIB10", "ATST 64", "ATSH C1 33 F1", "ATFI"),
+              dtcCmds = listOf("03"),
+              readPendingAndReadiness = true,
+            ),
+            FunctionalDtcAttempt(
+              name = "KWP Fast C2 33 F1",
+              setupCmds = listOf("ATPC", "ATSP5", "ATIB10", "ATST 64", "ATSH C2 33 F1", "ATFI"),
+              dtcCmds = listOf("03"),
+              readPendingAndReadiness = true,
+            ),
+            FunctionalDtcAttempt(
+              name = "KWP Fast 81 10 F1",
+              setupCmds = listOf("ATPC", "ATSP5", "ATIB10", "ATST 64", "ATSH 81 10 F1", "ATFI"),
+              dtcCmds = listOf("18 00 FF 00", "18 02 FF 00", "13 FF 00", "03"),
+              readPendingAndReadiness = false,
+            ),
+            FunctionalDtcAttempt(
+              name = "KWP 5-Baud C1 33 F1",
+              setupCmds = listOf("ATPC", "ATSP4", "ATIB10", "ATST 64", "ATIIA 33", "ATSH C1 33 F1", "ATSI"),
+              dtcCmds = listOf("03"),
+              readPendingAndReadiness = true,
+            ),
+            FunctionalDtcAttempt(
+              name = "ISO 9141 68 6A F1",
+              setupCmds = listOf("ATPC", "ATSP3", "ATST 64", "ATSH 68 6A F1", "ATSI"),
+              dtcCmds = listOf("03"),
+              readPendingAndReadiness = true,
+            ),
+            FunctionalDtcAttempt(
+              name = "CAN 11-bit 7DF/7E0",
+              setupCmds = listOf("ATPC", "ATSP6", "ATST 64", "ATSH 7DF"),
+              dtcCmds = listOf("03"),
+              readPendingAndReadiness = true,
+            ),
+            FunctionalDtcAttempt(
+              name = "CAN 7E0 UDS/KWP",
+              setupCmds = listOf("ATPC", "ATSP6", "ATST 64", "ATSH 7E0"),
+              dtcCmds = listOf("03", "19 02 FF", "18 00 FF 00"),
+              readPendingAndReadiness = false,
+            ),
+          )
+
+        needsConsultReinit = true
+        runRawLocked(transport, "82", 1200L) // Gracefully close physical 81 10 FC link before functional probe
+        for (attempt in funcAttempts) {
+          var initFailed = false
+          for (sCmd in attempt.setupCmds) {
+            val sResp = runRawLocked(transport, sCmd, tMs)
+            extraLog?.add("> $sCmd [${attempt.name}]\n$sResp")
+            if ((sCmd == "ATFI" || sCmd == "ATSI") && sResp.contains("ERROR", ignoreCase = true)) {
+              initFailed = true
+              break
+            }
+          }
+          if (initFailed) continue
+
+          for (dCmd in attempt.dtcCmds) {
+            val (raw, parsed) = sendDtcCmd(dCmd, attempt.name)
+            if (parsed != null) {
+              var pendingList = emptyList<String>()
+              var readinessInfo: ReadinessInfo? = null
+              var combinedRaw = raw
+              if (attempt.readPendingAndReadiness && dCmd == "03") {
+                val r07 = runRawLocked(transport, "07", tMs)
+                pendingList = DtcHexDecoder.parseDtcs(r07, 0x47)
+                val r0101 = runRawLocked(transport, "0101", tMs)
+                readinessInfo = DtcHexDecoder.parseReadiness(r0101)
+                combinedRaw = "03: $raw\n07: $r07\n0101: $r0101"
+              }
+              return KwpDtcFallbackResult(lastCmd, combinedRaw, parsed, pendingList, readinessInfo)
+            }
+          }
+        }
+      }
+    } finally {
+      if (needsConsultReinit) {
+        try {
+          runRawLocked(transport, "ATPC", tMs)
+          if (isUsingConsultPolling || consultPollFlavor == ConsultPollFlavor.KWP_8110FC_MODE01 || currentConfig.protocol == ElmProtocol.NISSAN_CONSULT_II) {
+            initConsultModuleLocked(transport, module)
+            isConsultSessionActive = true
+            currentConsultModule = module
+          } else {
+            runRawLocked(transport, "ATD", tMs)
+            runRawLocked(transport, "ATSP${currentConfig.protocol.atspCode}", tMs)
+          }
+        } catch (e: Exception) {
+          if (e is CancellationException) throw e
+        }
+      }
+      if (isUsingConsultPolling || consultPollFlavor == ConsultPollFlavor.KWP_8110FC_MODE01) {
+        runRawLocked(transport, "ATST 28", tMs)
       }
     }
-    return Triple(lastCmd, lastRaw, null)
+    return KwpDtcFallbackResult(lastCmd, lastRaw, null)
   }
 
   private suspend fun clearKwpDtcFallbackLocked(

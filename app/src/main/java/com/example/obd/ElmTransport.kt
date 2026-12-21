@@ -199,7 +199,7 @@ internal fun drainInput(input: InputStream) {
 }
 
 internal fun readUntilPrompt(input: InputStream, timeoutMs: Long): String {
-  val deadline = System.currentTimeMillis() + timeoutMs.coerceAtLeast(400L)
+  val deadline = System.currentTimeMillis() + timeoutMs.coerceAtLeast(180L)
   val sb = StringBuilder()
   val buffer = ByteArray(256)
   while (System.currentTimeMillis() < deadline) {
@@ -210,7 +210,7 @@ internal fun readUntilPrompt(input: InputStream, timeoutMs: Long): String {
       sb.append(chunk)
       if (sb.indexOf(">") >= 0) break
     } else {
-      Thread.sleep(16)
+      Thread.sleep(3)
     }
   }
   return sb.toString().replace("\u0000", "").replace(">", "").trim()

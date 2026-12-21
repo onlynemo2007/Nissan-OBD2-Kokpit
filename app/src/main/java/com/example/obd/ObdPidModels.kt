@@ -45,6 +45,7 @@ enum class ObdPid(
   LTFT("0107", 0x07, "Long Term Fuel Trim (LTFT)", "LTFT", "%", -25.0, 25.0),
   MAF("0110", 0x10, "Mass Air Flow (MAF)", "MAF", "g/s", 0.0, 150.0),
   O2_B1S1("0114", 0x14, "Sensor O2 B1S1", "O2 B1S1", "V", 0.0, 1.275),
+  IGNITION_TIMING("010E", 0x0E, "Ignition Timing Advance", "Timing", "°BTDC", -64.0, 63.5),
   FUEL_PRESSURE("010A", 0x0A, "Tekanan Bahan Bakar", "Tek. BBM", "kPa", 0.0, 765.0),
   ECU_VOLTAGE("0142", 0x42, "Tegangan Modul ECU", "Volt ECU", "V", 8.0, 16.5),
   DIST_SINCE_CLEAR("0131", 0x31, "Jarak Sejak Reset DTC", "Jarak Reset", "km", 0.0, 65535.0),
@@ -61,6 +62,7 @@ data class ConsultExtraSensor(
   val label: String,
   val formattedValue: String,
   val rawHex: String,
+  val numericValue: Double? = null,
 )
 
 data class TelemetrySnapshot(
@@ -76,6 +78,8 @@ data class TelemetrySnapshot(
   val lastError: String? = null,
   val extraMetrics: Map<String, ConsultExtraSensor> = emptyMap(),
   val service22Summary: String? = null,
+  val ecuPartNumber: String? = null,
+  val pollRateHz: Double? = null,
 ) {
   companion object {
     const val STALE_MS = 30_000L

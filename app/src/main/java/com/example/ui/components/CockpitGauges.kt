@@ -176,6 +176,7 @@ fun CockpitArcGauge(
   maxValue: Double,
   warningThreshold: Double? = null,
   formattedValue: String,
+  compact: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val semantic = LocalKokpitColors.current
@@ -189,7 +190,7 @@ fun CockpitArcGauge(
   val animatedFraction by
     animateFloatAsState(
       targetValue = targetFraction,
-      animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
+      animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
       label = "gauge_sweep",
     )
 
@@ -203,17 +204,17 @@ fun CockpitArcGauge(
     modifier = modifier,
   ) {
     Column(
-      modifier = Modifier.padding(12.dp).fillMaxWidth(),
+      modifier = Modifier.padding(if (compact) 8.dp else 12.dp).fillMaxWidth(),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       Text(
         text = title,
-        style = MaterialTheme.typography.labelLarge,
+        style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
-      Spacer(modifier = Modifier.height(6.dp))
+      Spacer(modifier = Modifier.height(if (compact) 4.dp else 6.dp))
       Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.fillMaxWidth().aspectRatio(1.18f),
@@ -317,9 +318,12 @@ fun CockpitArcGauge(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
           Text(
             text = formattedValue,
-            style = MaterialTheme.typography.headlineMedium.copy(fontFamily = JetBrainsMonoFontFamily),
+            style =
+              (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineMedium)
+                .copy(fontFamily = JetBrainsMonoFontFamily),
             color = if (isAlert) semantic.danger else MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
           )
           Text(
             text = unit,
